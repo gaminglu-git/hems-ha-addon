@@ -503,6 +503,7 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
   <h1>HEMS <span>Orchestrator</span></h1>
   <div class="header-right">
     <span id="hdr-mode" class="badge info">–</span>
+    <span id="app-version" class="badge" style="font-size:10px;opacity:.7">v–</span>
     <button id="theme-toggle" type="button" class="sm">☀ Design</button>
   </div>
 </header>
@@ -1139,6 +1140,9 @@ function updateStatusBar(data) {
 ═══════════════════════════════════════════════════ */
 async function loadDashboard() {
   var data = await (await fetch("api/dashboard")).json();
+
+  var vEl = document.getElementById("app-version");
+  if (vEl && data.version) vEl.textContent = "v" + data.version;
 
   updateStatusBar(data);
 

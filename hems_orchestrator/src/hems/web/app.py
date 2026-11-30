@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _ALLOWED_INGRESS_HOSTS = frozenset({"172.30.32.2", "127.0.0.1", "::1", "testclient"})
 
+# Wird im Dashboard angezeigt, damit sofort erkennbar ist, welche Add-on-Version
+# wirklich läuft (diagnostisch bei Update-/Cache-Problemen).
+ADDON_VERSION = "0.2.4"
+
 
 class ModeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -88,6 +92,7 @@ def create_app(
         washdata = discover_washdata_appliances(states)
         last = scheduler.last_decision
         return {
+            "version": ADDON_VERSION,
             "operating_mode": state.operating_mode.value,
             "dry_run": state.dry_run,
             "live_state": state.inputs.model_dump(mode="json") if state.inputs else None,
