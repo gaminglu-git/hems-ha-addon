@@ -77,6 +77,19 @@ def test_invalid_resolution_and_horizon_rejected() -> None:
         ForecastMlConfig(horizon_hours=2)
 
 
+def test_resolution_minutes_accepts_ha_string() -> None:
+    """HA speichert list(...)-Auswahlen als String in options.json (z. B. '60')."""
+    config = ForecastMlConfig(resolution_minutes="60")  # type: ignore[arg-type]
+    assert config.resolution_minutes == 60
+    assert isinstance(config.resolution_minutes, int)
+    config15 = ForecastMlConfig(resolution_minutes="15")  # type: ignore[arg-type]
+    assert config15.resolution_minutes == 15
+    with pytest.raises(ValidationError):
+        ForecastMlConfig(resolution_minutes="30")  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        ForecastMlConfig(resolution_minutes="abc")  # type: ignore[arg-type]
+
+
 def test_duplicate_entity_ids_rejected() -> None:
     with pytest.raises(ValidationError):
         ForecastMlConfig(

@@ -13,7 +13,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ForecastDeviceClass(str, Enum):
@@ -75,6 +75,21 @@ class ForecastMlConfig(BaseModel):
 
     enabled: bool = False
     resolution_minutes: Literal[15, 60] = 60
+
+    @field_validator("resolution_minutes", mode="before")
+    @classmethod
+    def _coerce_resolution_minutes(cls, value: object) -> object:
+        # Home Assistant speichert list(...)-Auswahlen in options.json als String
+        # (z. B. "60"). Pydantic erwartet hier aber int (Literal[15, 60]).
+        # Ohne diese Koerzion schlaegt die Validierung beim Start fehl.
+        if isinstance(value, str):
+            try:
+                value = int(value)
+            except ValueError as exc:
+                raise ValueError(
+                    f"resolution_minutes must be '15' or '60', got {value!r}"
+                ) from exc
+        return value
     horizon_hours: int = Field(default=48, ge=6, le=168)
     cold_start_days: int = Field(default=14, ge=1, le=90)
     lookback_days: int = Field(default=90, ge=14, le=365)
