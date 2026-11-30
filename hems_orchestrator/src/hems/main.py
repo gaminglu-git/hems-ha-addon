@@ -16,6 +16,7 @@ from hems.config import load_config
 from hems.control.device_registry import DeviceRegistry
 from hems.control.scheduler import ControlScheduler
 from hems.forecast.appliance_forecaster import ForecastManager
+from hems.forecast_ml.manager import ForecastMLManager
 from hems.io.emhass_client import EmhassClient
 from hems.io.ha_core_client import HaCoreClient
 from hems.io.market_client import MarketDataClient
@@ -66,6 +67,7 @@ async def async_main() -> None:
         market_client=market_client,
     )
     app = create_app(config, scheduler, registry, ha_client, sqlite_store, forecast_manager)
+    forecast_ml = ForecastMLManager(config)
     web_server = uvicorn.Server(
         uvicorn.Config(
             app,
@@ -85,6 +87,9 @@ async def async_main() -> None:
             password=credentials.password or None,
         ) as client:
             scheduler.attach_mqtt(client)
+            forecast_ml.attach_mqtt(client)
+            await forecast_ml.startup()  # sofortiger erster Lauf (nur wenn aktiv)
+            await forecast_ml.run()  # Hintergrund-Tasks (nur wenn aktiv)
             web_task = asyncio.create_task(web_server.serve())
             try:
                 await asyncio.gather(
@@ -100,6 +105,7 @@ async def async_main() -> None:
                     await asyncio.wait_for(web_task, timeout=5.0)
                 except (TimeoutError, asyncio.CancelledError):
                     web_task.cancel()
+                await forecast_ml.shutdown()
     finally:
         await sqlite_store.close()
 

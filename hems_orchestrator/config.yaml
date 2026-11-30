@@ -63,6 +63,18 @@ options:
   tariff_vat_pct: 19.0
   ha_tariff_entity_id: ""
   market_refresh_interval_s: 1800.0
+  forecast_ml:
+    enabled: false
+    resolution_minutes: 60
+    horizon_hours: 48
+    cold_start_days: 14
+    lookback_days: 90
+    train_hour_local: 3
+    forecast_interval_s: 3600
+    models_dir: "/data/models"
+    weather_entity_id: ""
+    publish_format: "compact"
+    entities: []
 schema:
   operating_mode: list(A_BASELINE|B_MARKET_ORIENTED|C_GRID_SUPPORTIVE)
   dry_run: bool
@@ -108,3 +120,19 @@ schema:
   tariff_vat_pct: float(0.0,30.0)
   ha_tariff_entity_id: str?
   market_refresh_interval_s: float(300.0,86400.0)
+  forecast_ml:
+    enabled: bool
+    resolution_minutes: list(15|60)
+    horizon_hours: int(6,168)
+    cold_start_days: int(1,90)
+    lookback_days: int(14,365)
+    train_hour_local: int(0,23)
+    forecast_interval_s: int(300,86400)
+    models_dir: str
+    weather_entity_id: "str?"
+    publish_format: list(compact|full)
+    entities:
+      - entity_id: "str"
+        device_class: "list(pv_generation|baseload|heat_pump|ev_charger|battery|appliance_flexible)"
+        friendly_name: "str?"
+        enabled: "bool?"

@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from hems.forecast_ml.config import ForecastMlConfig
+
 
 class OperatingMode(str, Enum):
     """Betriebsmodi des HEMS-Orchestrators (docs/01)."""
@@ -88,6 +90,9 @@ class AppConfig(BaseModel):
 
     data_dir: Path = Path("/data")
     tmp_dir: Path = Path("/tmp/hems_cache")
+
+    # Bottom-Up-ML-Prognose (Phase 1). Default None = Add-on läuft wie bisher.
+    forecast_ml: ForecastMlConfig | None = None
 
     @model_validator(mode="after")
     def _validate_cross_field_constraints(self) -> AppConfig:
