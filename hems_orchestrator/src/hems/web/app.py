@@ -71,7 +71,13 @@ def create_app(
 
     @app.get("/")
     async def index() -> FileResponse:
-        return FileResponse(_STATIC_DIR / "index.html", media_type="text/html")
+        # Kein Browser-/Ingress-Cache: nach einem Add-on-Update soll der Client
+        # immer die neue index.html laden statt eine veraltete Version zu zeigen.
+        return FileResponse(
+            _STATIC_DIR / "index.html",
+            media_type="text/html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"},
+        )
 
     @app.get("/api/dashboard")
     async def dashboard() -> dict[str, Any]:
