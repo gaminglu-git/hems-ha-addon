@@ -5,458 +5,1660 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HEMS Orchestrator</title>
 <style>
-  :root {
-    --bg: #0f1115; --surface: #181b21; --surface2: #21252e; --text: #e8eaf0;
-    --muted: #9aa3b5; --accent: #4f9dff; --accent2: #ffb454; --ok: #4caf82;
-    --warn: #ff6b6b; --border: #2c313c; --radius: 12px;
-  }
-  body.light {
-    --bg: #f5f6f8; --surface: #ffffff; --surface2: #eef1f6; --text: #1d2430;
-    --muted: #5c667a; --accent: #2f7fe0; --accent2: #d98200; --ok: #2e9b6e;
-    --warn: #d64545; --border: #d9dee7;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
-  header { display: flex; align-items: center; justify-content: space-between;
-    padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
-  header h1 { margin: 0; font-size: 18px; letter-spacing: .2px; }
-  .muted { color: var(--muted); }
-  button, select, input { font: inherit; color: var(--text); background: var(--surface2);
-    border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
-  button { cursor: pointer; }
-  button.primary { background: var(--accent); color: #fff; border-color: transparent; }
-  button.danger { background: var(--warn); color: #fff; border-color: transparent; }
-  .tabs { display: flex; gap: 6px; padding: 12px 20px 0; flex-wrap: wrap; }
-  .tabs button.active { background: var(--accent); color: #fff; }
-  main { padding: 16px 20px 40px; }
-  .tab { display: none; }
-  .tab.active { display: block; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 14px; }
-  .card h3 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
-  .card .value { font-size: 24px; font-weight: 700; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
-  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 16px; margin-top: 16px; }
-  .banner { display: none; background: rgba(255,107,107,.15); border: 1px solid var(--warn);
-    color: var(--warn); padding: 10px 12px; border-radius: 8px; margin-top: 12px; font-weight: 600; }
-  .banner.show { display: block; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px;
-    background: var(--surface2); border: 1px solid var(--border); color: var(--muted); }
-  .badge.ok { color: var(--ok); border-color: var(--ok); }
-  .badge.warn { color: var(--accent2); border-color: var(--accent2); }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-size: 12px; }
-  .bar { height: 8px; background: var(--surface2); border-radius: 6px; overflow: hidden; min-width: 90px; }
-  .bar > div { height: 100%; background: var(--accent); }
-  #chart { width: 100%; min-height: 280px; }
-  .chip { margin: 4px; padding: 8px 10px; border-radius: 10px; background: var(--surface2);
-    border: 1px solid var(--border); cursor: pointer; }
-  .chip.selected { border-color: var(--accent); }
-  label { display: block; margin: 8px 0 3px; color: var(--muted); font-size: 12px; }
-  input[type=text], input[type=number], select { width: 100%; }
-  .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 12px; }
-  .list-item { display: flex; justify-content: space-between; gap: 12px; align-items: center;
-    padding: 10px 0; border-bottom: 1px solid var(--border); }
+/* ═══════════════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════════════ */
+:root {
+  --bg:       #0f1115;
+  --surface:  #181b21;
+  --surface2: #21252e;
+  --surface3: #272b35;
+  --text:     #e8eaf0;
+  --muted:    #9aa3b5;
+  --accent:   #4f9dff;
+  --accent2:  #ffb454;
+  --ok:       #4caf82;
+  --warn:     #ff6b6b;
+  --border:   #2c313c;
+  --radius:   10px;
+  --radius-lg:16px;
+  --shadow:   0 2px 12px rgba(0,0,0,.35);
+  --transition: 160ms ease;
+}
+body.light {
+  --bg:       #f0f2f7;
+  --surface:  #ffffff;
+  --surface2: #eaecf2;
+  --surface3: #dee1e9;
+  --text:     #1d2430;
+  --muted:    #5c667a;
+  --accent:   #2f7fe0;
+  --accent2:  #d98200;
+  --ok:       #2e9b6e;
+  --warn:     #d64545;
+  --border:   #ced3de;
+  --shadow:   0 2px 12px rgba(0,0,0,.12);
+}
+
+/* ═══════════════════════════════════════════════════
+   RESET & BASE
+═══════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+button, select, input {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 11px;
+  transition: border-color var(--transition), background var(--transition);
+}
+button { cursor: pointer; }
+button:hover { background: var(--surface3); }
+button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+button.primary:hover { opacity: .88; }
+button.danger  { background: var(--warn);   color: #fff; border-color: transparent; }
+button.danger:hover { opacity: .88; }
+button.sm { padding: 4px 9px; font-size: 12px; }
+select, input[type=text], input[type=number] { width: 100%; }
+a { color: var(--accent); text-decoration: none; }
+.muted { color: var(--muted); }
+
+/* ═══════════════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════════════ */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  flex-wrap: wrap;
+  z-index: 30;
+  position: sticky;
+  top: 0;
+}
+header h1 { font-size: 17px; font-weight: 700; letter-spacing: .15px; white-space: nowrap; }
+header h1 span { color: var(--accent); }
+.header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ═══════════════════════════════════════════════════
+   GLOBAL STATUS BAR
+═══════════════════════════════════════════════════ */
+#statusbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 20px;
+  background: var(--surface);
+  border-bottom: 2px solid var(--border);
+  font-size: 13px;
+  position: sticky;
+  top: 49px;   /* header height */
+  z-index: 25;
+}
+#statusbar .sb-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 16px;
+  border-right: 1px solid var(--border);
+}
+#statusbar .sb-group:last-child { border-right: none; padding-right: 0; }
+
+/* DRY-RUN STRIPE */
+#dry-stripe {
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 4px;
+  display: none;
+}
+#dry-stripe.live   { background: rgba(76,175,130,.18); color: var(--ok); display: block; }
+#dry-stripe.shadow { background: rgba(255,180,84,.16); color: var(--accent2); display: block; }
+
+/* ═══════════════════════════════════════════════════
+   BADGES & PILLS
+═══════════════════════════════════════════════════ */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.badge.ok   { color: var(--ok);     border-color: var(--ok); }
+.badge.warn { color: var(--accent2);border-color: var(--accent2); }
+.badge.crit { color: var(--warn);   border-color: var(--warn); background: rgba(255,107,107,.1); }
+.badge.info { color: var(--accent); border-color: var(--accent); }
+
+/* ═══════════════════════════════════════════════════
+   TABS
+═══════════════════════════════════════════════════ */
+nav.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 10px 20px 0;
+  background: var(--bg);
+  border-bottom: 2px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+nav.tabs::-webkit-scrollbar { display: none; }
+nav.tabs button {
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  margin-bottom: -2px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color var(--transition), border-color var(--transition);
+}
+nav.tabs button:hover { color: var(--text); background: transparent; }
+nav.tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+
+/* ═══════════════════════════════════════════════════
+   MAIN CONTENT
+═══════════════════════════════════════════════════ */
+main { padding: 20px; flex: 1; max-width: 1300px; width: 100%; margin: 0 auto; }
+.tab { display: none; }
+.tab.active { display: block; }
+
+/* ═══════════════════════════════════════════════════
+   SECTION HEADER (L2 heading)
+═══════════════════════════════════════════════════ */
+.section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.section-divider {
+  border: none;
+  border-top: 2px solid var(--border);
+  margin: 24px 0;
+}
+
+/* ═══════════════════════════════════════════════════
+   CARDS & PANELS
+═══════════════════════════════════════════════════ */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+}
+.card h3 { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.card .value { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.card .unit  { font-size: 13px; color: var(--muted); margin-left: 2px; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+}
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  gap: 10px;
+}
+.panel-header h2 { font-size: 14px; font-weight: 700; }
+
+/* ═══════════════════════════════════════════════════
+   KPI GRID
+═══════════════════════════════════════════════════ */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* ═══════════════════════════════════════════════════
+   ENERGY FLOW (TAB 1)
+═══════════════════════════════════════════════════ */
+#energy-flow-wrap {
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+#energy-flow {
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+}
+
+/* ═══════════════════════════════════════════════════
+   ACTOR TILES (TAB 1)
+═══════════════════════════════════════════════════ */
+.actor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.actor-tile {
+  background: var(--surface2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  transition: border-color var(--transition);
+}
+.actor-tile.active  { border-color: var(--accent); }
+.actor-tile.blocked { border-color: var(--warn); }
+.actor-tile .at-label { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.actor-tile .at-value { font-size: 22px; font-weight: 700; }
+.actor-tile .at-sub   { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* SOC BAR */
+.soc-bar { height: 6px; background: var(--surface3); border-radius: 4px; margin-top: 6px; overflow: hidden; }
+.soc-bar > div { height: 100%; background: var(--accent); border-radius: 4px; transition: width .4s ease; }
+
+/* MODE CONTROL */
+.control-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.control-row label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px; }
+.control-group { display: flex; flex-direction: column; }
+.control-group select { min-width: 200px; }
+
+/* DRY-RUN TOGGLE */
+.toggle-wrap { display: flex; align-items: center; gap: 10px; }
+.toggle {
+  position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0;
+}
+.toggle input { opacity: 0; width: 0; height: 0; }
+.slider {
+  position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+  background: var(--surface3); border-radius: 24px; transition: .2s;
+  border: 1px solid var(--border);
+}
+.slider:before {
+  position: absolute; content: ""; height: 16px; width: 16px;
+  left: 3px; bottom: 3px; background: var(--muted);
+  border-radius: 50%; transition: .2s;
+}
+input:checked + .slider { background: var(--accent2); border-color: var(--accent2); }
+input:checked + .slider:before { transform: translateX(18px); background: #fff; }
+
+/* WARNING BANNER */
+.warn-banner {
+  display: none;
+  background: rgba(255,107,107,.12);
+  border: 1.5px solid var(--warn);
+  color: var(--warn);
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  margin-top: 12px;
+}
+.warn-banner.show { display: flex; align-items: center; gap: 8px; }
+
+/* WASHDATA CHIPS */
+.washdata-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.wd-chip {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.wd-chip strong { display: block; font-size: 13px; }
+
+/* ═══════════════════════════════════════════════════
+   CASCADE TAB (TAB 2)
+═══════════════════════════════════════════════════ */
+.cascade-header {
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cascade-header .ts { font-size: 12px; color: var(--muted); }
+.cascade-header .winner { font-size: 15px; font-weight: 700; }
+
+.prio-block {
+  border-left: 3px solid var(--border);
+  padding: 12px 16px;
+  margin-bottom: 10px;
+  background: var(--surface);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  transition: border-color var(--transition);
+}
+.prio-block.p1 { border-color: var(--warn); }
+.prio-block.p2 { border-color: var(--accent2); }
+.prio-block.p3 { border-color: var(--accent); }
+.prio-block.p4 { border-color: var(--muted); }
+.prio-block.winner-block { box-shadow: 0 0 0 1.5px var(--accent2); }
+.prio-block h3 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; }
+.prio-block h3.p1-title { color: var(--warn); }
+.prio-block h3.p2-title { color: var(--accent2); }
+.prio-block h3.p3-title { color: var(--accent); }
+.prio-block h3.p4-title { color: var(--muted); }
+.prio-row { font-size: 12px; color: var(--muted); margin: 2px 0 2px 8px; display: flex; gap: 6px; }
+.prio-row .key { color: var(--text); min-width: 180px; }
+.prio-verdict { margin-top: 10px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+
+/* IO TABLE */
+.io-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 600px) { .io-grid { grid-template-columns: 1fr; } }
+.io-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.io-table th { text-align: left; padding: 6px 8px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--border); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.io-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.io-table td:last-child { text-align: right; font-weight: 600; }
+.io-table tr:last-child td { border-bottom: none; }
+
+/* VERIFICATION */
+.verif-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+.verif-row:last-child { border-bottom: none; }
+
+/* ═══════════════════════════════════════════════════
+   FORECAST TAB (TAB 3)
+═══════════════════════════════════════════════════ */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.chip {
+  padding: 6px 12px; border-radius: 8px; background: var(--surface2);
+  border: 1.5px solid var(--border); cursor: pointer; font-size: 12px; font-weight: 500;
+  transition: border-color var(--transition), color var(--transition);
+}
+.chip:hover { border-color: var(--muted); }
+.chip.selected { border-color: var(--accent); color: var(--accent); background: rgba(79,157,255,.08); }
+#chart-wrap { width: 100%; overflow: hidden; }
+#chart { width: 100%; }
+#chart-meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+/* PATTERN TABLE */
+.pattern-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pattern-table th { text-align: left; padding: 8px; border-bottom: 1.5px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.pattern-table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.pattern-table tr:last-child td { border-bottom: none; }
+.bar { height: 7px; background: var(--surface2); border-radius: 4px; overflow: hidden; min-width: 70px; display: inline-block; vertical-align: middle; }
+.bar > div { height: 100%; background: var(--accent); border-radius: 4px; }
+
+/* ═══════════════════════════════════════════════════
+   DEVICES TAB (TAB 4)
+═══════════════════════════════════════════════════ */
+.device-cards { display: flex; flex-direction: column; gap: 10px; }
+.device-card {
+  background: var(--surface2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  transition: border-color var(--transition);
+}
+.device-card.controllable { border-left-color: var(--accent); }
+.device-card.monitored    { border-left-color: var(--muted); }
+.device-card .dc-info { flex: 1 1 200px; }
+.device-card .dc-name { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.device-card .dc-id   { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.device-card .dc-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.device-card .dc-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.device-card .dc-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* ADD-DEVICE COLLAPSIBLE */
+.collapsible-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: var(--surface2); border: 1.5px dashed var(--border);
+  border-radius: var(--radius); padding: 12px 16px; font-weight: 600; font-size: 13px;
+  color: var(--muted); cursor: pointer;
+  transition: border-color var(--transition), color var(--transition);
+}
+.collapsible-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--surface2); }
+.collapsible-body { display: none; margin-top: 12px; }
+.collapsible-body.open { display: block; }
+
+.grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 14px; }
+.grid-form .field { display: flex; flex-direction: column; gap: 3px; }
+.grid-form label { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.actor-fields { display: none; }
+
+/* ═══════════════════════════════════════════════════
+   AUDIT LOG TAB (TAB 5)
+═══════════════════════════════════════════════════ */
+.audit-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.audit-table th { text-align: left; padding: 8px; border-bottom: 1.5px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.audit-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.audit-table tr:last-child td { border-bottom: none; }
+.audit-table tr.p1-row td { background: rgba(255,107,107,.05); }
+.audit-table tr.shadow-row td { opacity: .55; font-style: italic; }
+.audit-pager { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+
+/* ═══════════════════════════════════════════════════
+   MISC UTILS
+═══════════════════════════════════════════════════ */
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.spacer { flex: 1; }
+.text-ok   { color: var(--ok); }
+.text-warn { color: var(--accent2); }
+.text-crit { color: var(--warn); }
+.mt-8  { margin-top: 8px; }
+.mt-16 { margin-top: 16px; }
+
+/* ═══════════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════════ */
+@media (max-width: 480px) {
+  main { padding: 12px; }
+  #statusbar { font-size: 12px; gap: 6px 10px; padding: 7px 12px; }
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+  .actor-grid { grid-template-columns: 1fr; }
+  nav.tabs button { padding: 8px 10px; font-size: 12px; }
+  header h1 { font-size: 15px; }
+}
+@media (min-width: 1100px) {
+  .io-grid { grid-template-columns: 1fr 1fr; }
+}
 </style>
 </head>
 <body>
+
+<!-- ══════════════════════════════════════════════════
+     HEADER
+══════════════════════════════════════════════════ -->
 <header>
-  <h1>HEMS Orchestrator</h1>
-  <div class="row">
-    <span class="muted" id="header-status">Lade Status…</span>
-    <button id="theme-toggle" type="button">Design wechseln</button>
+  <h1>HEMS <span>Orchestrator</span></h1>
+  <div class="header-right">
+    <span id="hdr-mode" class="badge info">–</span>
+    <button id="theme-toggle" type="button" class="sm">☀ Design</button>
   </div>
 </header>
 
-<nav class="tabs">
-  <button type="button" class="active" data-tab="overview">Übersicht &amp; Live-Regelung</button>
-  <button type="button" data-tab="forecasts">Einzelverbraucher-Prognosen</button>
-  <button type="button" data-tab="patterns">Erkannte Schaltmuster</button>
-  <button type="button" data-tab="devices">Verbraucher &amp; Geräte</button>
+<!-- ══════════════════════════════════════════════════
+     GLOBAL STATUS BAR
+══════════════════════════════════════════════════ -->
+<div id="statusbar">
+  <!-- § 14a Signal -->
+  <div class="sb-group">
+    <span class="muted" style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">§ 14a</span>
+    <span id="sb-14a" class="badge ok">Normal</span>
+  </div>
+  <!-- Netz -->
+  <div class="sb-group">
+    <span class="muted" style="font-size:11px">Netz</span>
+    <span id="sb-grid" style="font-weight:700">– W</span>
+  </div>
+  <!-- PV -->
+  <div class="sb-group">
+    <span class="muted" style="font-size:11px">PV</span>
+    <span id="sb-pv" style="font-weight:700">– W</span>
+  </div>
+  <!-- SoC -->
+  <div class="sb-group">
+    <span class="muted" style="font-size:11px">SoC</span>
+    <span id="sb-soc" style="font-weight:700">– %</span>
+  </div>
+  <!-- Last decision -->
+  <div class="sb-group" style="flex:1;min-width:0;border-right:none">
+    <span class="muted" style="font-size:11px;white-space:nowrap">Letzter Entscheid</span>
+    <span id="sb-decision" class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">–</span>
+  </div>
+</div>
+
+<!-- Dry-Run / Live Stripe -->
+<div id="dry-stripe"></div>
+
+<!-- ══════════════════════════════════════════════════
+     TAB NAVIGATION
+══════════════════════════════════════════════════ -->
+<nav class="tabs" role="tablist">
+  <button type="button" class="active" data-tab="live"     role="tab" aria-selected="true">⚡ Live-Betrieb</button>
+  <button type="button"               data-tab="cascade"   role="tab">🔍 Kaskadenentscheid</button>
+  <button type="button"               data-tab="forecasts" role="tab">📈 Prognosen &amp; Muster</button>
+  <button type="button"               data-tab="devices"   role="tab">🔧 Geräte &amp; Aktoren</button>
+  <button type="button"               data-tab="audit"     role="tab">📋 Audit-Log</button>
 </nav>
 
+<!-- ══════════════════════════════════════════════════
+     MAIN
+══════════════════════════════════════════════════ -->
 <main>
-  <section id="tab-overview" class="tab active">
-    <div class="cards">
-      <div class="card"><h3>Netzleistung</h3><div class="value" id="card-grid">–</div></div>
-      <div class="card"><h3>PV-Erzeugung</h3><div class="value" id="card-pv">–</div></div>
-      <div class="card"><h3>Batterie-SoC</h3><div class="value" id="card-soc">–</div></div>
-      <div class="card"><h3>§ 14a EnWG</h3><div class="value" id="card-14a">–</div></div>
-    </div>
+
+  <!-- ─────────────────────────────────────────
+       TAB 1: LIVE-BETRIEB
+  ───────────────────────────────────────── -->
+  <section id="tab-live" class="tab active">
+
+    <!-- A: Energiefluss -->
     <div class="panel">
-      <h3>Schnellsteuerung</h3>
-      <div class="row">
-        <label for="mode-select" style="margin:0">Betriebsmodus</label>
-        <select id="mode-select">
-          <option value="A_BASELINE">A_BASELINE</option>
-          <option value="B_MARKET_ORIENTED">B_MARKET_ORIENTED</option>
-          <option value="C_GRID_SUPPORTIVE">C_GRID_SUPPORTIVE</option>
-        </select>
-        <label for="dry-toggle" style="margin:0">Shadow-Mode (dry_run)</label>
-        <input id="dry-toggle" type="checkbox" checked>
+      <div class="panel-header">
+        <h2>Energiefluss</h2>
+        <span class="muted" style="font-size:12px" id="flow-ts">–</span>
       </div>
-      <div id="shadow-banner" class="banner">ACHTUNG: Shadow-Mode ist deaktiviert – reale Aktoren können geschaltet werden!</div>
+      <div id="energy-flow-wrap">
+        <svg id="energy-flow" viewBox="0 0 620 260" aria-label="Energiefluss-Schaubild" role="img">
+          <!-- Statische Struktur, Werte werden per JS gesetzt -->
+          <!-- Nodes -->
+          <!-- PV -->
+          <rect x="10" y="30"  width="120" height="56" rx="10" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="70" y="52"  text-anchor="middle" font-size="18">☀️</text>
+          <text x="70" y="68"  text-anchor="middle" font-size="11" fill="var(--muted)">PV-Erzeugung</text>
+          <text x="70" y="82"  text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)" id="fl-pv">– W</text>
+          <!-- Battery -->
+          <rect x="250" y="10" width="120" height="66" rx="10" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="310" y="35"  text-anchor="middle" font-size="18">🔋</text>
+          <text x="310" y="52"  text-anchor="middle" font-size="11" fill="var(--muted)">Batterie</text>
+          <text x="310" y="66"  text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)" id="fl-soc">SoC – %</text>
+          <text x="310" y="78" text-anchor="middle" font-size="11" fill="var(--muted)" id="fl-bat-w">– W</text>
+          <!-- House -->
+          <rect x="10"  y="160" width="120" height="56" rx="10" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="70"  y="183" text-anchor="middle" font-size="18">🏠</text>
+          <text x="70"  y="199" text-anchor="middle" font-size="11" fill="var(--muted)">Hauslast</text>
+          <text x="70"  y="213" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)" id="fl-house">– W</text>
+          <!-- Wallbox -->
+          <rect x="490" y="80"  width="120" height="56" rx="10" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.5" id="fl-wb-box"/>
+          <text x="550" y="103" text-anchor="middle" font-size="18">🔌</text>
+          <text x="550" y="119" text-anchor="middle" font-size="11" fill="var(--muted)">Wallbox</text>
+          <text x="550" y="133" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)" id="fl-wb">– W</text>
+          <!-- Heatpump -->
+          <rect x="490" y="160" width="120" height="56" rx="10" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.5" id="fl-hp-box"/>
+          <text x="550" y="183" text-anchor="middle" font-size="18">♨️</text>
+          <text x="550" y="199" text-anchor="middle" font-size="11" fill="var(--muted)">Wärmepumpe</text>
+          <text x="550" y="213" text-anchor="middle" font-size="11" fill="var(--muted)" id="fl-hp">SG –</text>
+          <!-- Grid -->
+          <rect x="250" y="175" width="120" height="56" rx="10" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="310" y="198" text-anchor="middle" font-size="18">🌐</text>
+          <text x="310" y="214" text-anchor="middle" font-size="11" fill="var(--muted)">Netz</text>
+          <text x="310" y="228" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)" id="fl-grid">– W</text>
+
+          <!-- Arrows: PV → Bus (center ~180,100) -->
+          <line x1="130" y1="58"  x2="245" y2="90"  stroke="var(--accent2)" stroke-width="2" marker-end="url(#arr-y)" id="fl-arr-pv"/>
+          <!-- Battery ↔ Bus -->
+          <line x1="310" y1="76"  x2="310" y2="172" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-b)" id="fl-arr-bat"/>
+          <!-- Bus → House -->
+          <line x1="245" y1="143" x2="130" y2="175" stroke="var(--border)" stroke-width="2" marker-end="url(#arr-g)" id="fl-arr-house"/>
+          <!-- Bus → Wallbox -->
+          <line x1="370" y1="105" x2="488" y2="108" stroke="var(--border)" stroke-width="2" marker-end="url(#arr-g)" id="fl-arr-wb"/>
+          <!-- Bus → HP -->
+          <line x1="370" y1="143" x2="488" y2="185" stroke="var(--border)" stroke-width="2" marker-end="url(#arr-g)" id="fl-arr-hp"/>
+          <!-- Bus node label -->
+          <circle cx="310" cy="123" r="20" fill="var(--surface3)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="310" y="128" text-anchor="middle" font-size="10" fill="var(--muted)">BUS</text>
+
+          <!-- Arrow markers -->
+          <defs>
+            <marker id="arr-y" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--accent2)"/>
+            </marker>
+            <marker id="arr-b" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--accent)"/>
+            </marker>
+            <marker id="arr-g" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--border)"/>
+            </marker>
+            <marker id="arr-r" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--warn)"/>
+            </marker>
+            <marker id="arr-gr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--ok)"/>
+            </marker>
+          </defs>
+        </svg>
+      </div>
     </div>
+
+    <!-- B: Aktoren -->
     <div class="panel">
-      <h3>Aktive Haushalts-Integrationen</h3>
-      <div id="washdata-live" class="muted">Keine WashData-Geräte erkannt.</div>
+      <div class="panel-header"><h2>Aktuelle Sollwerte</h2></div>
+      <div class="actor-grid">
+        <div class="actor-tile" id="tile-wb">
+          <div class="at-label">🔌 Wallbox</div>
+          <div class="at-value" id="at-wb-v">– W</div>
+          <div class="at-sub"  id="at-wb-s">–</div>
+        </div>
+        <div class="actor-tile" id="tile-bat">
+          <div class="at-label">🔋 Batterie</div>
+          <div class="at-value" id="at-bat-v">– W</div>
+          <div class="at-sub"  id="at-bat-s">SoC –%</div>
+          <div class="soc-bar"><div id="at-bat-bar" style="width:0%"></div></div>
+        </div>
+        <div class="actor-tile" id="tile-hp">
+          <div class="at-label">♨️ Wärmepumpe</div>
+          <div class="at-value" id="at-hp-v">–</div>
+          <div class="at-sub"  id="at-hp-s">–</div>
+        </div>
+      </div>
     </div>
+
+    <!-- C: Betriebssteuerung -->
     <div class="panel">
-      <h3>Letzte Kaskadenentscheidung (White-Box-Trace)</h3>
-      <div id="last-decision" class="muted">Noch keine Entscheidung geloggt.</div>
+      <div class="panel-header"><h2>Betriebssteuerung</h2></div>
+      <div class="control-row">
+        <div class="control-group">
+          <label for="mode-select">Betriebsmodus</label>
+          <select id="mode-select">
+            <option value="A_BASELINE">A – Baseline (Fahrplan-neutral)</option>
+            <option value="B_MARKET_ORIENTED">B – Marktorientiert (Strompreis)</option>
+            <option value="C_GRID_SUPPORTIVE">C – Netzdienlich (§ 14a + EMHASS)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>Shadow-Mode (dry_run)</label>
+          <div class="toggle-wrap">
+            <label class="toggle">
+              <input id="dry-toggle" type="checkbox" checked>
+              <span class="slider"></span>
+            </label>
+            <span id="dry-label" class="muted" style="font-size:12px">Aktiv – kein reales Schalten</span>
+          </div>
+        </div>
+      </div>
+      <div id="shadow-banner" class="warn-banner">
+        ⚠ Shadow-Mode ist deaktiviert – reale Aktoren werden geschaltet!
+      </div>
     </div>
+
+    <!-- D: WashData -->
+    <div class="panel" id="washdata-panel" style="display:none">
+      <div class="panel-header"><h2>Aktive Haushaltsgeräte (WashData)</h2></div>
+      <div class="washdata-row" id="washdata-live"></div>
+    </div>
+
   </section>
 
+  <!-- ─────────────────────────────────────────
+       TAB 2: KASKADENENTSCHEID (WHITE-BOX-TRACE)
+  ───────────────────────────────────────── -->
+  <section id="tab-cascade" class="tab">
+
+    <!-- Entscheidungs-Header -->
+    <div class="cascade-header" id="casc-header">
+      <div>
+        <div class="ts" id="casc-ts">–</div>
+        <div class="winner mt-8" id="casc-winner">Noch keine Entscheidung geloggt.</div>
+        <div class="mt-8 muted" style="font-size:12px" id="casc-trigger">–</div>
+      </div>
+      <div>
+        <span class="badge" id="casc-prio-badge">–</span>
+      </div>
+    </div>
+
+    <!-- P1 – § 14a / § 9 EEG / Hausanschlussschutz -->
+    <div class="prio-block p1" id="pb-p1">
+      <h3 class="p1-title">Priorität 1 – § 14a EnWG / § 9 EEG / Hausanschlussschutz</h3>
+      <div id="pb-p1-rows"><div class="prio-row muted">–</div></div>
+      <div class="prio-verdict" id="pb-p1-verdict"><span class="badge ok">✓ Keine Einschränkung</span></div>
+    </div>
+
+    <!-- P2 – Komfort -->
+    <div class="prio-block p2" id="pb-p2">
+      <h3 class="p2-title">Priorität 2 – Komfort &amp; Mindestversorgung</h3>
+      <div id="pb-p2-rows"><div class="prio-row muted">–</div></div>
+      <div class="prio-verdict" id="pb-p2-verdict"><span class="badge">–</span></div>
+    </div>
+
+    <!-- P3 – EMHASS -->
+    <div class="prio-block p3" id="pb-p3">
+      <h3 class="p3-title">Priorität 3 – EMHASS MPC-Optimierung</h3>
+      <div id="pb-p3-rows"><div class="prio-row muted">–</div></div>
+      <div class="prio-verdict" id="pb-p3-verdict"><span class="badge">–</span></div>
+    </div>
+
+    <!-- P4 – Fallback -->
+    <div class="prio-block p4" id="pb-p4">
+      <h3 class="p4-title">Priorität 4 – Fallback (Sicherheitsmodus)</h3>
+      <div id="pb-p4-rows"><div class="prio-row muted">–</div></div>
+      <div class="prio-verdict" id="pb-p4-verdict"><span class="badge">–</span></div>
+    </div>
+
+    <hr class="section-divider">
+
+    <!-- Inputs / Outputs -->
+    <div class="panel-header"><h2>Zustandsvektor &amp; Sollwerte</h2></div>
+    <div class="io-grid">
+      <div>
+        <div class="section-title">Eingaben (Live-Zustand)</div>
+        <table class="io-table" id="io-inputs">
+          <thead><tr><th>Größe</th><th>Wert</th></tr></thead>
+          <tbody><tr><td class="muted" colspan="2">–</td></tr></tbody>
+        </table>
+      </div>
+      <div>
+        <div class="section-title">Ausgaben (Sollwerte)</div>
+        <table class="io-table" id="io-outputs">
+          <thead><tr><th>Aktor</th><th>Sollwert</th></tr></thead>
+          <tbody><tr><td class="muted" colspan="2">–</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <hr class="section-divider">
+
+    <!-- § 14a Wirkungsnachweis -->
+    <div class="panel-header"><h2>§ 14a Wirkungsnachweis</h2></div>
+    <div id="verif-section">
+      <div class="verif-row">
+        <span class="muted">Status</span>
+        <span class="badge" id="verif-status">Ausstehend</span>
+      </div>
+      <div class="verif-row">
+        <span class="muted">P_steuve,grid (Ist)</span>
+        <span id="verif-power">–</span>
+      </div>
+      <div class="verif-row">
+        <span class="muted">§ 14a Limit</span>
+        <span id="verif-limit">–</span>
+      </div>
+      <div class="verif-row">
+        <span class="muted">Ergebnis</span>
+        <span id="verif-result">–</span>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ─────────────────────────────────────────
+       TAB 3: PROGNOSEN & MUSTER
+  ───────────────────────────────────────── -->
   <section id="tab-forecasts" class="tab">
-    <div class="panel">
-      <h3>Verbraucher-Auswahl (24 Stunden)</h3>
-      <div id="consumer-chips"></div>
-    </div>
-    <div class="panel">
-      <h3 id="chart-title">Gesamthaus-Lastprognose</h3>
-      <div id="chart" aria-label="24-Stunden-Leistungsprognose"></div>
-      <p class="muted" id="chart-meta">96 × 15-Minuten-Slots mit Hover-Tooltip.</p>
-    </div>
-  </section>
 
-  <section id="tab-patterns" class="tab">
+    <!-- Lastprofil -->
     <div class="panel">
-      <div class="row" style="justify-content:space-between">
-        <h3 style="margin:0">Erkannte Schaltmuster</h3>
-        <button type="button" class="primary" id="retrain-btn">Muster aus HA-Historie aktualisieren</button>
+      <div class="panel-header"><h2>24h-Lastprofil</h2></div>
+      <div class="section-title">Verbraucher auswählen</div>
+      <div class="chip-row" id="consumer-chips"></div>
+      <h3 id="chart-title" style="font-size:14px;font-weight:700;margin-bottom:8px">Gesamthaus-Lastprognose</h3>
+      <div id="chart-wrap"><div id="chart" aria-label="24h-Leistungsprognose"></div></div>
+      <p id="chart-meta" class="muted"></p>
+    </div>
+
+    <hr class="section-divider">
+
+    <!-- Schaltmuster -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Erkannte Schaltmuster</h2>
+        <button type="button" class="primary sm" id="retrain-btn">↺ Muster aktualisieren</button>
       </div>
-      <p class="muted" id="retrain-status"></p>
-      <table>
-        <thead><tr><th>Name / Entity-ID</th><th>Tagtyp</th><th>Einschaltzeit</th><th>Dauer</th><th>Konfidenz</th><th>Leistung</th></tr></thead>
+      <p class="muted" id="retrain-status" style="font-size:12px;margin-bottom:12px"></p>
+      <table class="pattern-table">
+        <thead>
+          <tr>
+            <th>Gerät</th><th>Tagtyp</th><th>Einschaltzeit</th>
+            <th>Dauer</th><th>Konfidenz</th><th>Leistung</th>
+          </tr>
+        </thead>
         <tbody id="pattern-rows"></tbody>
       </table>
     </div>
+
   </section>
 
+  <!-- ─────────────────────────────────────────
+       TAB 4: GERÄTE & AKTOREN
+  ───────────────────────────────────────── -->
   <section id="tab-devices" class="tab">
+
+    <!-- Konfigurierte Geräte -->
     <div class="panel">
-      <h3>WashData-Erkennung</h3>
-      <div id="washdata-banner" class="muted">Keine Geräte erkannt.</div>
-      <div class="row"><button type="button" id="sync-washdata">WashData-Geräte synchronisieren</button></div>
-    </div>
-    <div class="panel">
-      <h3>Konfigurierte Verbraucher &amp; Geräte</h3>
-      <div id="device-list"></div>
-    </div>
-    <div class="panel">
-      <h3>Neuen Verbraucher / Neues Gerät hinzufügen</h3>
-      <div class="row">
-        <label for="form-controllable"><input id="form-controllable" type="checkbox" checked> Regel-/Steuerbares Gerät</label>
+      <div class="panel-header">
+        <h2>Konfigurierte Geräte</h2>
+        <span id="devices-count" class="badge">0 Geräte</span>
       </div>
-      <div class="grid-form">
-        <div><label for="f-name">Name</label><input id="f-name" type="text"></div>
-        <div><label for="f-id">Geräte-ID</label><input id="f-id" type="text"></div>
-        <div><label for="f-category">Kategorie</label><select id="f-category">
-          <option value="wallbox">wallbox</option><option value="battery">battery</option>
-          <option value="heatpump">heatpump</option><option value="deferrable_load">deferrable_load</option>
-          <option value="appliance_cycle">appliance_cycle</option><option value="monitored_load">monitored_load</option>
-        </select></div>
-        <div><label for="f-mode">Regelungsart</label><select id="f-mode">
-          <option value="continuous_watt">continuous_watt</option><option value="binary_switch">binary_switch</option>
-          <option value="sg_ready">sg_ready</option><option value="none">none</option>
-        </select></div>
-        <div><label for="f-min">Mindestleistung (W)</label><input id="f-min" type="number" value="0"></div>
-        <div><label for="f-max">Maximalleistung (W)</label><input id="f-max" type="number" value="2000"></div>
-        <div><label for="f-nominal">Nennleistung (W)</label><input id="f-nominal" type="number" value="1000"></div>
-        <div><label for="f-priority">Prioritätsrang</label><input id="f-priority" type="number" value="50"></div>
-        <div><label for="f-power-sensor">Leistungssensor</label><input id="f-power-sensor" type="text" list="ha-entities"></div>
-        <div><label for="f-state-sensor">Zustandssensor</label><input id="f-state-sensor" type="text" list="ha-entities"></div>
-        <div><label for="f-washdata">WashData-Präfix</label><input id="f-washdata" type="text"></div>
-        <div id="actor-fields">
-          <label for="f-transport">Transport</label><select id="f-transport">
-            <option value="mqtt">mqtt</option><option value="ha_service">ha_service</option>
-          </select>
-          <label for="f-topic">MQTT-Topic / HA-Entität</label><input id="f-topic" type="text" list="ha-entities">
+      <div class="device-cards" id="device-list"></div>
+
+      <!-- Add-Device Klappbereich -->
+      <div class="mt-16">
+        <button type="button" class="collapsible-btn" id="add-toggle">
+          + Neues Gerät hinzufügen
+        </button>
+        <div class="collapsible-body" id="add-body">
+          <div class="card mt-8">
+            <div class="row" style="margin-bottom:12px">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+                <input id="form-controllable" type="checkbox" checked style="width:auto">
+                Steuerbares Gerät (mit Aktor)
+              </label>
+            </div>
+            <div class="grid-form">
+              <div class="field"><label for="f-name">Name</label><input id="f-name" type="text" placeholder="z.B. Wallbox Carport"></div>
+              <div class="field"><label for="f-id">Geräte-ID</label><input id="f-id" type="text" placeholder="z.B. wallbox_main"></div>
+              <div class="field"><label for="f-category">Kategorie</label>
+                <select id="f-category">
+                  <option value="wallbox">Wallbox</option>
+                  <option value="battery">Batterie</option>
+                  <option value="heatpump">Wärmepumpe</option>
+                  <option value="deferrable_load">Verschiebelast</option>
+                  <option value="appliance_cycle">Haushaltsgerät</option>
+                  <option value="monitored_load">Überwachte Last</option>
+                </select>
+              </div>
+              <div class="field"><label for="f-mode">Regelungsart</label>
+                <select id="f-mode">
+                  <option value="continuous_watt">continuous_watt</option>
+                  <option value="binary_switch">binary_switch</option>
+                  <option value="sg_ready">sg_ready</option>
+                  <option value="none">none</option>
+                </select>
+              </div>
+              <div class="field"><label for="f-min">Mindestleistung (W)</label><input id="f-min" type="number" value="0"></div>
+              <div class="field"><label for="f-max">Maximalleistung (W)</label><input id="f-max" type="number" value="2000"></div>
+              <div class="field"><label for="f-nominal">Nennleistung (W)</label><input id="f-nominal" type="number" value="1000"></div>
+              <div class="field"><label for="f-priority">Prioritätsrang</label><input id="f-priority" type="number" value="50"></div>
+              <div class="field"><label for="f-power-sensor">Leistungssensor (HA-Entität)</label><input id="f-power-sensor" type="text" list="ha-entities" placeholder="sensor.wallbox_power"></div>
+              <div class="field"><label for="f-state-sensor">Zustandssensor (HA-Entität)</label><input id="f-state-sensor" type="text" list="ha-entities" placeholder="sensor.wallbox_status"></div>
+              <div class="field"><label for="f-washdata">WashData-Präfix</label><input id="f-washdata" type="text" placeholder="optional"></div>
+              <div class="field" style="align-self:end">
+                <label for="f-14a" style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:0">
+                  <input id="f-14a" type="checkbox" checked style="width:auto"> § 14a SteuVE
+                </label>
+              </div>
+            </div>
+            <!-- Aktor-Felder (nur bei steuerbar) -->
+            <div class="actor-fields" id="actor-fields" style="margin-top:14px">
+              <hr class="section-divider" style="margin:0 0 12px">
+              <div class="section-title">Aktor-Konfiguration</div>
+              <div class="grid-form">
+                <div class="field"><label for="f-transport">Transport</label>
+                  <select id="f-transport">
+                    <option value="mqtt">MQTT</option>
+                    <option value="ha_service">HA Service</option>
+                  </select>
+                </div>
+                <div class="field"><label for="f-topic">MQTT-Topic / HA-Entität</label><input id="f-topic" type="text" list="ha-entities" placeholder="hems/cmd/wallbox"></div>
+              </div>
+            </div>
+            <datalist id="ha-entities"></datalist>
+            <div class="row mt-16">
+              <button type="button" class="primary" id="add-device">Gerät speichern</button>
+              <span class="muted" id="device-status" style="font-size:12px"></span>
+            </div>
+          </div>
         </div>
-        <div><label for="f-14a"><input id="f-14a" type="checkbox" checked> § 14a steuVE</label></div>
       </div>
-      <datalist id="ha-entities"></datalist>
-      <div class="row"><button type="button" class="primary" id="add-device">Gerät hinzufügen</button>
-        <span class="muted" id="device-status"></span></div>
     </div>
+
+    <!-- WashData-Erkennung -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>WashData-Erkennung</h2>
+        <button type="button" class="sm" id="sync-washdata">↺ Synchronisieren</button>
+      </div>
+      <div id="washdata-banner" class="muted" style="font-size:13px">Keine WashData-Geräte erkannt.</div>
+    </div>
+
   </section>
+
+  <!-- ─────────────────────────────────────────
+       TAB 5: AUDIT-LOG
+  ───────────────────────────────────────── -->
+  <section id="tab-audit" class="tab">
+
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Revisions-Audit-Log</h2>
+        <div class="row">
+          <button type="button" class="sm" id="audit-refresh">↺ Aktualisieren</button>
+          <button type="button" class="sm primary" id="audit-export-json">↓ JSONL</button>
+          <button type="button" class="sm primary" id="audit-export-sqlite">↓ SQLite</button>
+        </div>
+      </div>
+      <p class="muted" style="font-size:12px;margin-bottom:12px">
+        § 14a EnWG verlangt eine 2-jährige Aufbewahrung aller Steuerungsentscheidungen.
+        P1-Einträge sind <span style="color:var(--warn)">rot markiert</span>; Shadow-Mode-Einträge sind gedimmt.
+      </p>
+      <div style="overflow-x:auto">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Zeitstempel (UTC)</th>
+              <th>Priorität</th>
+              <th>Auslöser</th>
+              <th>Wallbox</th>
+              <th>Batterie</th>
+              <th>WP SG</th>
+              <th>§ 14a</th>
+              <th>dry_run</th>
+            </tr>
+          </thead>
+          <tbody id="audit-rows">
+            <tr><td colspan="8" class="muted" style="padding:16px;text-align:center">Laden…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="audit-pager">
+        <button type="button" class="sm" id="audit-prev">← Zurück</button>
+        <span id="audit-page-info">Seite 1</span>
+        <button type="button" class="sm" id="audit-next">Weiter →</button>
+      </div>
+    </div>
+
+  </section>
+
 </main>
 
 <script>
-  let selectedSeries = null;
-  let currentReport = null;
+/* ═══════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════ */
+let selectedSeries = null;
+let currentReport  = null;
+let auditPage      = 0;
+const AUDIT_PAGE_SIZE = 25;
+let auditData = [];
 
-  document.querySelectorAll(".tabs button").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.remove("active"); });
-      document.querySelectorAll(".tab").forEach(function (t) { t.classList.remove("active"); });
-      btn.classList.add("active");
-      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
-      loadAll();
+/* ═══════════════════════════════════════════════════
+   TAB ROUTING
+═══════════════════════════════════════════════════ */
+document.querySelectorAll("nav.tabs button").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("nav.tabs button").forEach(function (b) {
+      b.classList.remove("active");
+      b.setAttribute("aria-selected", "false");
     });
+    document.querySelectorAll(".tab").forEach(function (t) { t.classList.remove("active"); });
+    btn.classList.add("active");
+    btn.setAttribute("aria-selected", "true");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "audit") renderAuditPage();
   });
+});
 
-  document.getElementById("theme-toggle").addEventListener("click", function () {
-    document.body.classList.toggle("light");
-  });
+/* ═══════════════════════════════════════════════════
+   THEME TOGGLE
+═══════════════════════════════════════════════════ */
+document.getElementById("theme-toggle").addEventListener("click", function () {
+  document.body.classList.toggle("light");
+});
 
-  document.getElementById("mode-select").addEventListener("change", async function (event) {
-    await fetch("api/control/mode", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: event.target.value })
+/* ═══════════════════════════════════════════════════
+   COLLAPSIBLE (Add-Device)
+═══════════════════════════════════════════════════ */
+document.getElementById("add-toggle").addEventListener("click", function () {
+  var body = document.getElementById("add-body");
+  body.classList.toggle("open");
+  this.textContent = body.classList.contains("open")
+    ? "✕ Formular schließen"
+    : "+ Neues Gerät hinzufügen";
+});
+
+document.getElementById("form-controllable").addEventListener("change", function (e) {
+  document.getElementById("actor-fields").style.display = e.target.checked ? "block" : "none";
+});
+
+/* ═══════════════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════════════ */
+function fmt(val, dec) {
+  if (val === null || val === undefined) return "–";
+  return parseFloat(val).toFixed(dec !== undefined ? dec : 0);
+}
+
+function fmtW(val) {
+  if (val === null || val === undefined) return "–";
+  var v = parseFloat(val);
+  if (Math.abs(v) >= 1000) return (v / 1000).toFixed(2) + " kW";
+  return v.toFixed(0) + " W";
+}
+
+function sgLabel(sg) {
+  var map = { 1: "SG 1 – Sperre", 2: "SG 2 – Normal", 3: "SG 3 – Empfehlung", 4: "SG 4 – Boost" };
+  return map[sg] || ("SG " + sg);
+}
+
+/* ═══════════════════════════════════════════════════
+   ENERGY FLOW UPDATE
+═══════════════════════════════════════════════════ */
+function updateEnergyFlow(inputs, outputs) {
+  if (!inputs) return;
+  var pv     = inputs.p_pv_w || 0;
+  var grid   = inputs.p_grid_before_w || 0;
+  var soc    = inputs.soc_battery_pct || 0;
+  var bat    = (outputs && outputs.cmd_battery_w) ? outputs.cmd_battery_w : 0;
+  var wb     = (outputs && outputs.cmd_wallbox_w) ? outputs.cmd_wallbox_w : 0;
+  var sg     = (outputs && outputs.cmd_heatpump_sg_ready) ? outputs.cmd_heatpump_sg_ready : null;
+  var house  = Math.max(0, pv + (grid < 0 ? 0 : grid) - Math.max(0, wb) - Math.max(0, bat));
+
+  document.getElementById("fl-pv").textContent    = fmtW(pv);
+  document.getElementById("fl-grid").textContent  = fmtW(grid);
+  document.getElementById("fl-soc").textContent   = "SoC " + fmt(soc, 1) + " %";
+  document.getElementById("fl-bat-w").textContent = bat >= 0
+    ? (fmtW(bat) + " laden") : (fmtW(Math.abs(bat)) + " entl.");
+  document.getElementById("fl-wb").textContent    = fmtW(wb);
+  document.getElementById("fl-hp").textContent    = sg ? sgLabel(sg) : "– ";
+  document.getElementById("fl-house").textContent = fmtW(house);
+  document.getElementById("flow-ts").textContent  = new Date().toLocaleTimeString("de-DE");
+
+  // Color grid arrow by direction
+  var gridArrow = document.getElementById("fl-arr-house");
+  if (grid < 0) {
+    document.getElementById("fl-grid").style.color = "var(--ok)";
+  } else {
+    document.getElementById("fl-grid").style.color = "var(--warn)";
+  }
+
+  // Wallbox blocked?
+  var wbBox = document.getElementById("fl-wb-box");
+  wbBox.setAttribute("stroke", wb === 0 ? "var(--warn)" : "var(--border)");
+}
+
+/* ═══════════════════════════════════════════════════
+   STATUS BAR
+═══════════════════════════════════════════════════ */
+function updateStatusBar(data) {
+  var inputs   = data.live_state || {};
+  var decision = data.last_decision;
+
+  // § 14a
+  var active14a = !!(inputs.dso_14a_active);
+  var sb14a = document.getElementById("sb-14a");
+  if (active14a) {
+    sb14a.className = "badge crit";
+    sb14a.textContent = "⚡ AKTIV · " + fmt(inputs.dso_14a_limit_w) + " W";
+  } else {
+    sb14a.className = "badge ok";
+    sb14a.textContent = "✓ Normal";
+  }
+
+  // Grid
+  var grid = inputs.p_grid_before_w || 0;
+  var sbGrid = document.getElementById("sb-grid");
+  sbGrid.textContent = (grid >= 0 ? "+" : "") + fmtW(grid);
+  sbGrid.style.color = grid >= 0 ? "var(--warn)" : "var(--ok)";
+
+  // PV
+  document.getElementById("sb-pv").textContent = fmtW(inputs.p_pv_w || 0);
+
+  // SoC
+  document.getElementById("sb-soc").textContent = fmt(inputs.soc_battery_pct || 0, 1) + " %";
+
+  // Last decision
+  var sbDec = document.getElementById("sb-decision");
+  if (decision) {
+    var prio = decision.derivation && decision.derivation.winning_priority;
+    var out  = decision.outputs || {};
+    sbDec.textContent = "P" + prio + " · " + (decision.trigger || "–") +
+      " · Wallbox " + fmtW(out.cmd_wallbox_w) +
+      " · Batterie " + (out.cmd_battery_w >= 0 ? "+" : "") + fmtW(out.cmd_battery_w);
+    sbDec.style.color = "";
+  } else {
+    sbDec.textContent = "Noch keine Entscheidung geloggt.";
+    sbDec.style.color = "var(--muted)";
+  }
+
+  // Dry-run stripe
+  var stripe = document.getElementById("dry-stripe");
+  if (data.dry_run) {
+    stripe.className = "shadow";
+    stripe.textContent = "⚠ SHADOW-MODE AKTIV – kein reales Schalten";
+  } else {
+    stripe.className = "live";
+    stripe.textContent = "▶ LIVE-BETRIEB – reale Aktoren aktiv";
+  }
+
+  // Mode badge
+  var hdrMode = document.getElementById("hdr-mode");
+  hdrMode.textContent = data.operating_mode || "–";
+}
+
+/* ═══════════════════════════════════════════════════
+   TAB 1: LIVE-BETRIEB
+═══════════════════════════════════════════════════ */
+async function loadDashboard() {
+  var data = await (await fetch("api/dashboard")).json();
+
+  updateStatusBar(data);
+
+  var inputs  = data.live_state || {};
+  var decision = data.last_decision;
+  var out = decision ? (decision.outputs || {}) : {};
+
+  // Aktor-Tiles
+  var wb = out.cmd_wallbox_w;
+  var tileWb = document.getElementById("tile-wb");
+  document.getElementById("at-wb-v").textContent = fmtW(wb);
+  document.getElementById("at-wb-s").textContent = wb === 0
+    ? "GESPERRT" : (wb > 0 ? "Ladend" : "–");
+  tileWb.className = "actor-tile " + (wb === 0 ? "blocked" : (wb > 0 ? "active" : ""));
+
+  var bat = out.cmd_battery_w;
+  var soc = inputs.soc_battery_pct || 0;
+  var tileBat = document.getElementById("tile-bat");
+  document.getElementById("at-bat-v").textContent = bat !== undefined
+    ? ((bat >= 0 ? "+" : "") + fmtW(bat)) : "–";
+  document.getElementById("at-bat-s").textContent = "SoC " + fmt(soc, 1) + " %";
+  document.getElementById("at-bat-bar").style.width = Math.min(100, soc) + "%";
+  tileBat.className = "actor-tile " + (bat > 10 ? "active" : (bat < -10 ? "active" : ""));
+
+  var sg = out.cmd_heatpump_sg_ready;
+  var tileHp = document.getElementById("tile-hp");
+  document.getElementById("at-hp-v").textContent = sg ? sgLabel(sg) : "–";
+  document.getElementById("at-hp-s").textContent = sg === 1 ? "Gesperrt" : (sg === 4 ? "Boost" : "");
+  tileHp.className = "actor-tile " + (sg === 1 ? "blocked" : (sg >= 3 ? "active" : ""));
+
+  // Energy flow
+  updateEnergyFlow(inputs, out);
+
+  // Mode / dry_run controls
+  document.getElementById("mode-select").value = data.operating_mode;
+  document.getElementById("dry-toggle").checked = data.dry_run;
+  document.getElementById("dry-label").textContent = data.dry_run
+    ? "Aktiv – kein reales Schalten" : "Deaktiviert – LIVE-Betrieb";
+  document.getElementById("shadow-banner").classList.toggle("show", !data.dry_run);
+
+  // WashData
+  var wash = data.washdata_devices || [];
+  var wPanel = document.getElementById("washdata-panel");
+  if (wash.length) {
+    wPanel.style.display = "block";
+    var wLive = document.getElementById("washdata-live");
+    wLive.innerHTML = "";
+    wash.forEach(function (w) {
+      var chip = document.createElement("div");
+      chip.className = "wd-chip";
+      chip.innerHTML = "<strong>" + w.friendly_name + "</strong>" +
+        w.state + (w.program ? " · " + w.program : "") +
+        (w.is_running ? " · <span class='text-ok'>noch " + Math.round(w.time_remaining_min) + " min</span>" : "");
+      wLive.appendChild(chip);
     });
-    loadDashboard();
+  } else {
+    wPanel.style.display = "none";
+  }
+
+  return data;
+}
+
+/* ═══════════════════════════════════════════════════
+   TAB 2: CASCADE
+═══════════════════════════════════════════════════ */
+function renderCascade(data) {
+  var decision = data.last_decision;
+  if (!decision) {
+    document.getElementById("casc-winner").textContent = "Noch keine Entscheidung geloggt.";
+    document.getElementById("casc-ts").textContent     = "–";
+    document.getElementById("casc-trigger").textContent = "–";
+    return;
+  }
+
+  var drv = decision.derivation || {};
+  var out = decision.outputs || {};
+  var inp = decision.inputs || {};
+  var prio = drv.winning_priority || "–";
+
+  document.getElementById("casc-ts").textContent      = decision.timestamp || "–";
+  document.getElementById("casc-trigger").textContent = "Auslöser: " + (decision.trigger || "–");
+  document.getElementById("casc-winner").textContent  = "Gewinner: Priorität " + prio;
+
+  var prioBadge = document.getElementById("casc-prio-badge");
+  prioBadge.textContent = "P" + prio;
+  prioBadge.className = "badge " + (prio == 1 ? "crit" : prio == 2 ? "warn" : prio == 3 ? "info" : "");
+
+  // Highlight winner block
+  ["p1","p2","p3","p4"].forEach(function(p, i) {
+    var el = document.getElementById("pb-p" + (i+1));
+    el.classList.toggle("winner-block", (i + 1) == prio);
   });
 
-  document.getElementById("dry-toggle").addEventListener("change", async function (event) {
-    await fetch("api/control/dry_run", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dry_run: event.target.checked })
-    });
-    loadDashboard();
-  });
+  // P1 details
+  var p1Active = !!(inp.dso_14a_active);
+  var p1Rows = document.getElementById("pb-p1-rows");
+  p1Rows.innerHTML =
+    prow("§ 14a EnWG aktiv",    p1Active ? ("JA · Limit " + fmt(inp.dso_14a_limit_w) + " W") : "NEIN") +
+    prow("§ 9 EEG Abregelung",  drv.eeg_curtail_active ? "JA" : "NEIN") +
+    prow("Hausanschlussschutz", drv.grid_connection_ok === false ? "VERLETZT" : "OK");
+  var p1Verdict = document.getElementById("pb-p1-verdict");
+  if (prio == 1) {
+    p1Verdict.innerHTML = '<span class="badge crit">⚡ Aktiv – Einschränkung erzwungen</span>';
+  } else {
+    p1Verdict.innerHTML = '<span class="badge ok">✓ Keine Einschränkung durch P1</span>';
+  }
 
-  document.getElementById("retrain-btn").addEventListener("click", async function () {
-    const status = document.getElementById("retrain-status");
-    status.textContent = "Analysiere HA-Historie…";
-    const response = await fetch("api/patterns/retrain", { method: "POST" });
-    const result = await response.json();
-    status.textContent = result.patterns_found + " Muster erkannt.";
-    loadPatterns();
-    currentReport = null;
-    loadForecasts();
-  });
+  // P2 details
+  var p2Rows = document.getElementById("pb-p2-rows");
+  p2Rows.innerHTML =
+    prow("Wallbox-Mindestladung", drv.wallbox_comfort_active ? "Aktiv" : "–") +
+    prow("Post-Clamp Wallbox",   drv.post_clamp_applied ? "Angewendet" : "OK") +
+    prow("WP SG-Ready",          inp.sg_ready_level ? sgLabel(inp.sg_ready_level) : "–");
+  var p2Verdict = document.getElementById("pb-p2-verdict");
+  p2Verdict.innerHTML = prio == 2
+    ? '<span class="badge warn">⬅ Aktiver Gewinner</span>'
+    : '<span class="badge">Überlagert durch P' + (prio < 2 ? prio : "–") + "</span>";
 
-  document.getElementById("sync-washdata").addEventListener("click", async function () {
-    const response = await fetch("api/integrations/washdata/sync", { method: "POST" });
-    const result = await response.json();
-    document.getElementById("device-status").textContent = result.imported_count + " Geräte importiert.";
-    loadDevices();
-  });
+  // P3
+  var p3Rows = document.getElementById("pb-p3-rows");
+  p3Rows.innerHTML = prow("EMHASS MPC",  drv.emhass_active ? "Optimierung aktiv" : "Nicht aktiv") +
+    prow("Letzter MPC-Lauf", drv.last_mpc_ts || "–");
+  var p3Verdict = document.getElementById("pb-p3-verdict");
+  p3Verdict.innerHTML = prio == 3
+    ? '<span class="badge info">⬅ Aktiver Gewinner</span>'
+    : '<span class="badge">Überlagert durch P' + (prio < 3 ? prio : "–") + "</span>";
 
-  document.getElementById("form-controllable").addEventListener("change", function (event) {
-    document.getElementById("actor-fields").style.display = event.target.checked ? "block" : "none";
-  });
+  // P4
+  var p4Verdict = document.getElementById("pb-p4-verdict");
+  p4Verdict.innerHTML = prio == 4
+    ? '<span class="badge crit">⬅ Fallback aktiv</span>'
+    : '<span class="badge ok">✓ Nicht benötigt</span>';
 
-  document.getElementById("add-device").addEventListener("click", async function () {
-    const controllable = document.getElementById("form-controllable").checked;
-    const transport = controllable ? document.getElementById("f-transport").value : "none";
-    const topic = document.getElementById("f-topic").value.trim();
-    const payload = {
-      device_id: document.getElementById("f-id").value.trim(),
-      name: document.getElementById("f-name").value.trim(),
-      category: document.getElementById("f-category").value,
-      is_controllable: controllable,
-      control_mode: document.getElementById("f-mode").value,
-      enabled: true,
-      is_steuve_14a: document.getElementById("f-14a").checked,
-      priority_rank: Number(document.getElementById("f-priority").value),
-      min_power_w: Number(document.getElementById("f-min").value),
-      max_power_w: Number(document.getElementById("f-max").value),
-      nominal_power_w: Number(document.getElementById("f-nominal").value),
-      power_sensor_entity_id: document.getElementById("f-power-sensor").value.trim() || null,
-      state_entity_id: document.getElementById("f-state-sensor").value.trim() || null,
-      washdata_prefix: document.getElementById("f-washdata").value.trim() || null,
-      transport: transport
-    };
-    if (controllable && transport === "mqtt") payload.mqtt_command_topic = topic || null;
-    if (controllable && transport === "ha_service") {
-      payload.ha_binding = { domain: "switch", entity_id: topic || "switch.unbekannt",
-        service_on_or_set: "turn_on", service_off: "turn_off", value_field: "value" };
+  // Inputs table
+  var inputFields = [
+    ["Netzleistung (vor Kaskade)", fmtW(inp.p_grid_before_w)],
+    ["PV-Erzeugung",              fmtW(inp.p_pv_w)],
+    ["Batterie SoC",              fmt(inp.soc_battery_pct, 1) + " %"],
+    ["Batterie-Leistung (Ist)",   fmtW(inp.p_battery_w)],
+    ["§ 14a aktiv",               inp.dso_14a_active ? "JA" : "NEIN"],
+    ["§ 14a Limit",               inp.dso_14a_limit_w ? fmt(inp.dso_14a_limit_w) + " W" : "–"],
+    ["Hauslast",                  fmtW(inp.p_house_base_w)],
+    ["Strompreis",                inp.price_ct_kwh ? fmt(inp.price_ct_kwh, 2) + " ct/kWh" : "–"],
+  ];
+  buildIOTable("io-inputs", inputFields);
+
+  var outputFields = [
+    ["Wallbox Sollwert",   fmtW(out.cmd_wallbox_w)],
+    ["Batterie Sollwert",  (out.cmd_battery_w >= 0 ? "+" : "") + fmtW(out.cmd_battery_w)],
+    ["WP SG-Ready",        out.cmd_heatpump_sg_ready ? sgLabel(out.cmd_heatpump_sg_ready) : "–"],
+  ];
+  buildIOTable("io-outputs", outputFields);
+
+  // Verification
+  var verif = drv.verification || {};
+  var verifBadge = document.getElementById("verif-status");
+  if (verif.status === "verified") {
+    verifBadge.className = "badge ok";
+    verifBadge.textContent = "Nachweis erbracht ✓";
+  } else if (verif.status === "failed") {
+    verifBadge.className = "badge crit";
+    verifBadge.textContent = "Nachweis gescheitert ⚠";
+  } else {
+    verifBadge.className = "badge warn";
+    verifBadge.textContent = "Ausstehend";
+  }
+  document.getElementById("verif-power").textContent = verif.p_steuve_grid_w ? fmtW(verif.p_steuve_grid_w) : "–";
+  document.getElementById("verif-limit").textContent = verif.limit_w ? fmtW(verif.limit_w) : "–";
+  document.getElementById("verif-result").textContent = verif.within_limit
+    ? "✓ Innerhalb Limit" : (verif.within_limit === false ? "⚠ Limit überschritten" : "–");
+}
+
+function prow(key, val) {
+  return '<div class="prio-row"><span class="key">' + key + '</span><span>' + val + '</span></div>';
+}
+
+function buildIOTable(id, rows) {
+  var el = document.getElementById(id);
+  var tb = el.querySelector("tbody");
+  tb.innerHTML = "";
+  rows.forEach(function (r) {
+    var tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + r[0] + "</td><td>" + r[1] + "</td>";
+    tb.appendChild(tr);
+  });
+}
+
+/* ═══════════════════════════════════════════════════
+   TAB 3: FORECASTS
+═══════════════════════════════════════════════════ */
+function renderChart(values, meta, title) {
+  document.getElementById("chart-title").textContent = title;
+  var width = 1000, height = 260, bottom = 28, top = 10;
+  var maxVal = Math.max(1, values.reduce(function (a, b) { return Math.max(a, b); }, 0));
+  var barW = width / values.length;
+  var nowSlot = Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 15);
+  var bars = "";
+  values.forEach(function (v, i) {
+    var bh = (v / maxVal) * (height - bottom - top);
+    var x  = (i * barW).toFixed(2);
+    var y  = (height - bottom - bh).toFixed(2);
+    var info = meta[i] || {};
+    var isNow = (i === nowSlot);
+    bars += '<rect x="' + x + '" y="' + y + '" width="' + (barW - 1).toFixed(2) +
+      '" height="' + bh.toFixed(2) + '" fill="' + (isNow ? "var(--ok)" : "var(--accent)") +
+      '" opacity="' + (isNow ? "1" : "0.78") + '">' +
+      '<title>' + (info.label || i) + ' · ' + v.toFixed(0) + ' W · ' +
+      Math.round((info.confidence || 0) * 100) + '% · ' + (info.source || "–") + '</title></rect>';
+  });
+  // Hour grid lines
+  var lines = "";
+  for (var h = 0; h <= 24; h++) {
+    var xLine = ((h * 4) * barW).toFixed(2);
+    lines += '<line x1="' + xLine + '" y1="' + top + '" x2="' + xLine + '" y2="' + (height - bottom) +
+      '" stroke="var(--border)" stroke-width="' + (h % 6 === 0 ? "1.5" : "0.5") + '"/>';
+    if (h % 3 === 0) {
+      lines += '<text x="' + xLine + '" y="' + (height - 8) +
+        '" font-size="10" fill="var(--muted)" text-anchor="middle">' + String(h).padStart(2,"0") + ":00</text>";
     }
-    const response = await fetch("api/devices", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+  }
+  document.getElementById("chart").innerHTML =
+    '<svg viewBox="0 0 ' + width + ' ' + height + '" style="width:100%;height:auto" preserveAspectRatio="none">' +
+    '<line x1="0" y1="' + (height - bottom) + '" x2="' + width + '" y2="' + (height - bottom) +
+    '" stroke="var(--border)" stroke-width="1.5"/>' + lines + bars + '</svg>';
+  document.getElementById("chart-meta").textContent =
+    values.length + " Slots (15 min) · Spitze " + maxVal.toFixed(0) + " W · Jetzt = grün markiert";
+}
+
+async function loadForecasts() {
+  var report = currentReport || await (await fetch("api/forecasts")).json();
+  currentReport = report;
+  var chips = document.getElementById("consumer-chips");
+  chips.innerHTML = "";
+  var options = [
+    { id: "__total",         name: "Gesamthaus",          badge: "Aggregat" },
+    { id: "__uncontrollable",name: "Nicht-steuerb. Grundlast", badge: "Aggregat" }
+  ].concat((report.consumers || []).map(function (c) {
+    return { id: c.consumer_id, name: c.name,
+      badge: c.active_status_label || (c.is_controllable ? "Steuerbar" : "Überwacht") };
+  }));
+  options.forEach(function (opt) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip" + ((selectedSeries || "__total") === opt.id ? " selected" : "");
+    btn.innerHTML = opt.name + ' <span class="badge" style="margin-left:4px">' + opt.badge + "</span>";
+    btn.addEventListener("click", function () { selectedSeries = opt.id; loadForecasts(); });
+    chips.appendChild(btn);
+  });
+  var choice = selectedSeries || "__total";
+  if (choice === "__total" || choice === "__uncontrollable") {
+    var vals = choice === "__total" ? (report.total_house_predicted_w || []) : (report.aggregated_uncontrollable_w || []);
+    renderChart(vals, vals.map(function (_, i) {
+      return { label: (i / 4).toFixed(2) + " h", confidence: 0,
+        source: choice === "__total" ? "Gesamthaus" : "Grundlast" };
+    }), choice === "__total" ? "Gesamthaus-Lastprognose" : "Nicht-steuerbare Grundlast");
+    return;
+  }
+  var consumer = (report.consumers || []).find(function (c) { return c.consumer_id === choice; });
+  if (!consumer) { selectedSeries = "__total"; return loadForecasts(); }
+  renderChart(
+    consumer.slots.map(function (s) { return s.expected_power_w; }),
+    consumer.slots.map(function (s, i) {
+      return { label: (i / 4).toFixed(2) + " h", confidence: s.confidence, source: s.source };
+    }),
+    consumer.name + " · " + consumer.total_predicted_kwh_24h.toFixed(2) + " kWh / 24 h"
+  );
+}
+
+async function loadPatterns() {
+  var patterns = await (await fetch("api/patterns")).json();
+  var rows = document.getElementById("pattern-rows");
+  rows.innerHTML = "";
+  patterns.forEach(function (p) {
+    var tr = document.createElement("tr");
+    var hh = String(Math.floor(p.typical_on_minute / 60)).padStart(2, "0");
+    var mm = String(p.typical_on_minute % 60).padStart(2, "0");
+    tr.innerHTML =
+      "<td><strong>" + p.friendly_name + "</strong><br><span class='muted' style='font-size:11px'>" + p.entity_id + "</span></td>" +
+      "<td><span class='badge'>" + p.day_type + "</span></td>" +
+      "<td>" + hh + ":" + mm + " ± " + p.std_dev_min.toFixed(0) + " min</td>" +
+      "<td>" + p.avg_duration_min.toFixed(0) + " min</td>" +
+      "<td><div class='bar' style='width:80px'><div style='width:" + Math.round(p.confidence * 100) +
+      "%'></div></div> <span style='font-size:11px'>" + Math.round(p.confidence * 100) + "% (" + p.sample_count + "d)</span></td>" +
+      "<td>" + p.estimated_power_w.toFixed(0) + " W</td>";
+    rows.appendChild(tr);
+  });
+  if (!patterns.length) {
+    rows.innerHTML = "<tr><td colspan='6' class='muted' style='padding:16px;text-align:center'>Keine Muster gelernt.</td></tr>";
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   TAB 4: DEVICES
+═══════════════════════════════════════════════════ */
+var CAT_ICON = { wallbox:"🔌", battery:"🔋", heatpump:"♨️",
+  deferrable_load:"⏱", appliance_cycle:"🧺", monitored_load:"👁" };
+
+async function loadDevices() {
+  var devices = await (await fetch("api/devices")).json();
+  var list    = document.getElementById("device-list");
+  list.innerHTML = "";
+  document.getElementById("devices-count").textContent = devices.length + " Gerät" + (devices.length !== 1 ? "e" : "");
+
+  devices.forEach(function (d) {
+    var card = document.createElement("div");
+    card.className = "device-card " + (d.is_controllable ? "controllable" : "monitored");
+    var icon = CAT_ICON[d.category] || "📦";
+    var badges = '<span class="badge ' + (d.is_controllable ? "info" : "") + '">' +
+      (d.is_controllable ? "Steuerbar" : "Nur-Überwachung") + "</span> " +
+      '<span class="badge">' + d.category + "</span> " +
+      (d.is_steuve_14a ? '<span class="badge crit">§ 14a SteuVE</span> ' : "") +
+      (d.enabled ? "" : '<span class="badge">Deaktiviert</span>');
+    var transport = d.mqtt_command_topic
+      ? "MQTT: " + d.mqtt_command_topic
+      : (d.ha_binding ? "HA: " + d.ha_binding.entity_id : "–");
+    card.innerHTML =
+      '<div class="dc-info">' +
+        '<div class="dc-name">' + icon + " " + d.name + "</div>" +
+        '<div class="dc-id muted">' + d.device_id + "</div>" +
+        '<div class="dc-badges">' + badges + "</div>" +
+        '<div class="dc-meta">' + d.min_power_w + " – " + d.max_power_w + " W · Rang " + d.priority_rank +
+        (d.is_controllable ? " · " + transport : "") + "</div>" +
+      "</div>" +
+      '<div class="dc-actions"></div>';
+    var actions = card.querySelector(".dc-actions");
+    var toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "sm";
+    toggleBtn.textContent = d.enabled ? "Deaktivieren" : "Aktivieren";
+    toggleBtn.addEventListener("click", async function () {
+      await fetch("api/devices/" + encodeURIComponent(d.device_id) + "/enabled", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !d.enabled })
+      });
+      loadDevices();
     });
-    document.getElementById("device-status").textContent = response.ok
-      ? "Gerät gespeichert." : "Fehler: " + (await response.text());
-    loadDevices();
+    var delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "sm danger";
+    delBtn.textContent = "Löschen";
+    delBtn.addEventListener("click", async function () {
+      if (!confirm("Gerät "" + d.name + "" wirklich löschen?")) return;
+      await fetch("api/devices/" + encodeURIComponent(d.device_id), { method: "DELETE" });
+      loadDevices();
+    });
+    actions.appendChild(toggleBtn);
+    actions.appendChild(delBtn);
+    list.appendChild(card);
   });
 
-  async function loadDashboard() {
-    const data = await (await fetch("api/dashboard")).json();
-    document.getElementById("header-status").textContent =
-      data.operating_mode + " · " + (data.dry_run ? "Shadow-Mode" : "LIVE");
-    const inputs = data.live_state || {};
-    document.getElementById("card-grid").textContent = (inputs.p_grid_before_w || 0).toFixed(0) + " W";
-    document.getElementById("card-pv").textContent = (inputs.p_pv_w || 0).toFixed(0) + " W";
-    document.getElementById("card-soc").textContent = (inputs.soc_battery_pct || 0).toFixed(1) + " %";
-    const active = !!(inputs.dso_14a_active);
-    document.getElementById("card-14a").innerHTML = active
-      ? '<span class="badge warn">Aktiv · ' + (inputs.dso_14a_limit_w || 0).toFixed(0) + ' W</span>'
-      : '<span class="badge ok">Normal</span>';
-    document.getElementById("mode-select").value = data.operating_mode;
-    document.getElementById("dry-toggle").checked = data.dry_run;
-    document.getElementById("shadow-banner").classList.toggle("show", !data.dry_run);
+  // WashData
+  var wash = await (await fetch("api/integrations/washdata")).json();
+  document.getElementById("washdata-banner").textContent = wash.length
+    ? "Erkannt: " + wash.map(function (w) { return w.friendly_name; }).join(", ")
+    : "Keine WashData-Geräte erkannt.";
 
-    const wash = document.getElementById("washdata-live");
-    wash.textContent = data.washdata_devices.length
-      ? data.washdata_devices.map(function (w) {
-          return w.friendly_name + ": " + w.state + (w.program ? " (" + w.program + ")" : "") +
-            (w.is_running ? " – noch " + Math.round(w.time_remaining_min) + " min" : "");
-        }).join(" · ")
-      : "Keine WashData-Geräte erkannt.";
+  // HA entity datalist
+  var entities = await (await fetch("api/ha/entities")).json();
+  var dl = document.getElementById("ha-entities");
+  dl.innerHTML = "";
+  entities.forEach(function (e) {
+    var opt = document.createElement("option");
+    opt.value = e.entity_id;
+    dl.appendChild(opt);
+  });
+}
 
-    const decision = data.last_decision;
-    document.getElementById("last-decision").textContent = decision
-      ? "Prio " + decision.derivation.winning_priority + " · " + decision.trigger +
-        " · Wallbox " + decision.outputs.cmd_wallbox_w.toFixed(0) + " W · Batterie " +
-        decision.outputs.cmd_battery_w.toFixed(0) + " W"
-      : "Noch keine Entscheidung geloggt.";
+/* ═══════════════════════════════════════════════════
+   TAB 5: AUDIT-LOG  (uses dashboard last_decision as single entry)
+═══════════════════════════════════════════════════ */
+function renderAuditPage() {
+  var rows = document.getElementById("audit-rows");
+  if (!auditData.length) {
+    rows.innerHTML = "<tr><td colspan='8' class='muted' style='padding:16px;text-align:center'>Keine Log-Einträge verfügbar.</td></tr>";
+    return;
   }
+  var start = auditPage * AUDIT_PAGE_SIZE;
+  var page  = auditData.slice(start, start + AUDIT_PAGE_SIZE);
+  rows.innerHTML = "";
+  page.forEach(function (entry) {
+    var tr = document.createElement("tr");
+    var prio = (entry.derivation && entry.derivation.winning_priority) || "–";
+    var out  = entry.outputs || {};
+    tr.className = (prio == 1 ? "p1-row" : "") + (entry.dry_run ? " shadow-row" : "");
+    tr.innerHTML =
+      "<td>" + (entry.timestamp || "–") + "</td>" +
+      "<td><span class='badge " + (prio == 1 ? "crit" : prio == 2 ? "warn" : "") + "'>P" + prio + "</span></td>" +
+      "<td>" + (entry.trigger || "–") + "</td>" +
+      "<td>" + fmtW(out.cmd_wallbox_w) + "</td>" +
+      "<td>" + ((out.cmd_battery_w >= 0 ? "+" : "") + fmtW(out.cmd_battery_w)) + "</td>" +
+      "<td>" + (out.cmd_heatpump_sg_ready ? sgLabel(out.cmd_heatpump_sg_ready) : "–") + "</td>" +
+      "<td>" + (entry.inputs && entry.inputs.dso_14a_active ? '<span class="badge crit">Aktiv</span>' : "–") + "</td>" +
+      "<td>" + (entry.dry_run ? '<span class="badge warn">Shadow</span>' : '<span class="badge ok">Live</span>') + "</td>";
+    rows.appendChild(tr);
+  });
+  var totalPages = Math.ceil(auditData.length / AUDIT_PAGE_SIZE) || 1;
+  document.getElementById("audit-page-info").textContent =
+    "Seite " + (auditPage + 1) + " / " + totalPages + " (" + auditData.length + " Einträge)";
+  document.getElementById("audit-prev").disabled = auditPage === 0;
+  document.getElementById("audit-next").disabled = auditPage >= totalPages - 1;
+}
 
-  function renderChart(values, meta, title) {
-    document.getElementById("chart-title").textContent = title;
-    const width = 1000, height = 280, bottom = 32;
-    const max = Math.max(1, values.reduce(function (a, b) { return Math.max(a, b); }, 0));
-    const barWidth = width / values.length;
-    let bars = "";
-    values.forEach(function (value, index) {
-      const barHeight = (value / max) * (height - bottom - 10);
-      const x = (index * barWidth).toFixed(2);
-      const y = (height - bottom - barHeight).toFixed(2);
-      const info = meta[index] || {};
-      bars += '<rect x="' + x + '" y="' + y + '" width="' + (barWidth - 1).toFixed(2) +
-        '" height="' + barHeight.toFixed(2) + '" fill="var(--accent)" opacity="0.85">' +
-        '<title>' + (info.label || index) + ' · ' + value.toFixed(0) + ' W · ' +
-        Math.round((info.confidence || 0) * 100) + ' % · ' + (info.source || "-") +
-        '</title></rect>';
-    });
-    document.getElementById("chart").innerHTML =
-      '<svg viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="none" role="img">' +
-      '<line x1="0" y1="' + (height - bottom) + '" x2="' + width + '" y2="' + (height - bottom) +
-      '" stroke="var(--border)"/>' + bars + '</svg>';
-    document.getElementById("chart-meta").textContent =
-      values.length + " Slots · Spitze " + max.toFixed(0) + " W · Hover zeigt Uhrzeit, Leistung, Konfidenz und Quelle.";
+async function loadAudit() {
+  // Currently populates from dashboard last_decision
+  // When a /api/audit endpoint is added, swap in here.
+  var data = await (await fetch("api/dashboard")).json();
+  auditData = data.last_decision ? [data.last_decision] : [];
+  renderAuditPage();
+}
+
+document.getElementById("audit-refresh").addEventListener("click", loadAudit);
+document.getElementById("audit-prev").addEventListener("click", function () {
+  if (auditPage > 0) { auditPage--; renderAuditPage(); }
+});
+document.getElementById("audit-next").addEventListener("click", function () {
+  if ((auditPage + 1) * AUDIT_PAGE_SIZE < auditData.length) { auditPage++; renderAuditPage(); }
+});
+
+// Export buttons (open file download via backend when endpoint exists, else inform user)
+document.getElementById("audit-export-json").addEventListener("click", function () {
+  alert("JSONL-Export: Datei liegt unter /data/logs/decision_trace.jsonl im Container.\nFür direkten Download bitte /api/audit/export Endpunkt ergänzen.");
+});
+document.getElementById("audit-export-sqlite").addEventListener("click", function () {
+  alert("SQLite-Export: Datei liegt unter /data/db/hems_audit.db im Container.\nFür direkten Download bitte /api/audit/export/db Endpunkt ergänzen.");
+});
+
+/* ═══════════════════════════════════════════════════
+   CONTROLS
+═══════════════════════════════════════════════════ */
+document.getElementById("mode-select").addEventListener("change", async function (e) {
+  await fetch("api/control/mode", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: e.target.value })
+  });
+  loadDashboard();
+});
+
+document.getElementById("dry-toggle").addEventListener("change", async function (e) {
+  await fetch("api/control/dry_run", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dry_run: e.target.checked })
+  });
+  loadDashboard();
+});
+
+document.getElementById("retrain-btn").addEventListener("click", async function () {
+  var status = document.getElementById("retrain-status");
+  status.textContent = "Analysiere HA-Historie…";
+  var result = await (await fetch("api/patterns/retrain", { method: "POST" })).json();
+  status.textContent = result.patterns_found + " Muster erkannt.";
+  currentReport = null;
+  await loadForecasts();
+  await loadPatterns();
+});
+
+document.getElementById("sync-washdata").addEventListener("click", async function () {
+  var result = await (await fetch("api/integrations/washdata/sync", { method: "POST" })).json();
+  document.getElementById("device-status").textContent = result.imported_count + " Geräte importiert.";
+  loadDevices();
+});
+
+document.getElementById("add-device").addEventListener("click", async function () {
+  var controllable = document.getElementById("form-controllable").checked;
+  var transport    = controllable ? document.getElementById("f-transport").value : "none";
+  var topic        = document.getElementById("f-topic").value.trim();
+  var payload = {
+    device_id:          document.getElementById("f-id").value.trim(),
+    name:               document.getElementById("f-name").value.trim(),
+    category:           document.getElementById("f-category").value,
+    is_controllable:    controllable,
+    control_mode:       document.getElementById("f-mode").value,
+    enabled:            true,
+    is_steuve_14a:      document.getElementById("f-14a").checked,
+    priority_rank:      Number(document.getElementById("f-priority").value),
+    min_power_w:        Number(document.getElementById("f-min").value),
+    max_power_w:        Number(document.getElementById("f-max").value),
+    nominal_power_w:    Number(document.getElementById("f-nominal").value),
+    power_sensor_entity_id: document.getElementById("f-power-sensor").value.trim() || null,
+    state_entity_id:    document.getElementById("f-state-sensor").value.trim() || null,
+    washdata_prefix:    document.getElementById("f-washdata").value.trim() || null,
+    transport:          transport
+  };
+  if (controllable && transport === "mqtt")       payload.mqtt_command_topic = topic || null;
+  if (controllable && transport === "ha_service") {
+    payload.ha_binding = { domain: "switch", entity_id: topic || "switch.unbekannt",
+      service_on_or_set: "turn_on", service_off: "turn_off", value_field: "value" };
   }
+  var resp = await fetch("api/devices", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  document.getElementById("device-status").textContent = resp.ok ? "✓ Gerät gespeichert." : "Fehler: " + (await resp.text());
+  loadDevices();
+});
 
-  async function loadForecasts() {
-    const report = currentReport || await (await fetch("api/forecasts")).json();
-    currentReport = report;
-    const chips = document.getElementById("consumer-chips");
-    chips.innerHTML = "";
-    const options = [
-      { id: "__total", name: "Gesamthaus-Lastprognose", badge: "Aggregat" },
-      { id: "__uncontrollable", name: "Nicht-steuerbare Grundlast", badge: "Aggregat" }
-    ].concat(report.consumers.map(function (c) {
-      return { id: c.consumer_id, name: c.name, badge: c.active_status_label ||
-        (c.is_controllable ? "Steuerbar" : "Überwacht") };
-    }));
-    options.forEach(function (option) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "chip" + ((selectedSeries || "__total") === option.id ? " selected" : "");
-      button.textContent = option.name + " · " + option.badge;
-      button.addEventListener("click", function () { selectedSeries = option.id; loadForecasts(); });
-      chips.appendChild(button);
-    });
-    const choice = selectedSeries || "__total";
-    if (choice === "__total" || choice === "__uncontrollable") {
-      const values = choice === "__total" ? report.total_house_predicted_w : report.aggregated_uncontrollable_w;
-      const meta = values.map(function (value, index) {
-        const slot = report.consumers[0] && report.consumers[0].slots[index];
-        return { label: (index / 4).toFixed(2) + " h", confidence: slot ? slot.confidence : 0,
-          source: choice === "__total" ? "Gesamthaus" : "Grundlast" };
-      });
-      renderChart(values, meta, choice === "__total" ? "Gesamthaus-Lastprognose" : "Nicht-steuerbare Grundlast");
-      return;
-    }
-    const consumer = report.consumers.find(function (c) { return c.consumer_id === choice; });
-    if (!consumer) { selectedSeries = "__total"; return loadForecasts(); }
-    renderChart(consumer.slots.map(function (s) { return s.expected_power_w; }),
-      consumer.slots.map(function (s, index) {
-        return { label: (index / 4).toFixed(2) + " h", confidence: s.confidence, source: s.source };
-      }),
-      consumer.name + " · " + consumer.total_predicted_kwh_24h.toFixed(2) + " kWh / 24 h");
+/* ═══════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════ */
+async function loadAll() {
+  try {
+    var data = await loadDashboard();
+    renderCascade(data);
+    await loadForecasts();
+    await loadPatterns();
+    await loadDevices();
+    await loadAudit();
+  } catch (err) {
+    document.getElementById("sb-decision").textContent = "API nicht erreichbar";
+    console.error(err);
   }
+}
 
-  async function loadPatterns() {
-    const patterns = await (await fetch("api/patterns")).json();
-    const rows = document.getElementById("pattern-rows");
-    rows.innerHTML = "";
-    patterns.forEach(function (pattern) {
-      const tr = document.createElement("tr");
-      const minutes = String(pattern.typical_on_minute % 60).padStart(2, "0");
-      const hours = String(Math.floor(pattern.typical_on_minute / 60)).padStart(2, "0");
-      tr.innerHTML = "<td>" + pattern.friendly_name + "<br><span class='muted'>" +
-        pattern.entity_id + "</span></td><td><span class='badge'>" + pattern.day_type +
-        "</span></td><td>" + hours + ":" + minutes + " ± " + pattern.std_dev_min.toFixed(0) +
-        " min</td><td>" + pattern.avg_duration_min.toFixed(0) + " min</td><td><div class='bar'><div style='width:" +
-        Math.round(pattern.confidence * 100) + "%'></div></div>" + Math.round(pattern.confidence * 100) +
-        " % (" + pattern.sample_count + " Tage)</td><td>" + pattern.estimated_power_w.toFixed(0) + " W</td>";
-      rows.appendChild(tr);
-    });
-    if (!patterns.length) rows.innerHTML = "<tr><td colspan='6' class='muted'>Keine Muster gelernt.</td></tr>";
-  }
-
-  async function loadDevices() {
-    const devices = await (await fetch("api/devices")).json();
-    const list = document.getElementById("device-list");
-    list.innerHTML = "";
-    devices.forEach(function (device) {
-      const row = document.createElement("div");
-      row.className = "list-item";
-      row.innerHTML = "<div><strong>" + device.name + "</strong> <span class='muted'>" +
-        device.device_id + "</span><br><span class='badge " + (device.is_controllable ? "ok" : "warn") +
-        "'>" + (device.is_controllable ? "Steuerbar" : "Überwacht / Prognose") + "</span> " +
-        "<span class='badge'>" + device.category + "</span> " +
-        (device.is_steuve_14a ? "<span class='badge warn'>§ 14a</span>" : "") + "</div>" +
-        "<div>" + device.min_power_w + "–" + device.max_power_w + " W</div>";
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.textContent = device.enabled ? "Deaktivieren" : "Aktivieren";
-      toggle.addEventListener("click", async function () {
-        await fetch("api/devices/" + encodeURIComponent(device.device_id) + "/enabled", {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ enabled: !device.enabled })
-        });
-        loadDevices();
-      });
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "danger";
-      del.textContent = "Löschen";
-      del.addEventListener("click", async function () {
-        await fetch("api/devices/" + encodeURIComponent(device.device_id), { method: "DELETE" });
-        loadDevices();
-      });
-      row.appendChild(toggle);
-      row.appendChild(del);
-      list.appendChild(row);
-    });
-
-    const wash = await (await fetch("api/integrations/washdata")).json();
-    document.getElementById("washdata-banner").textContent = wash.length
-      ? "Erkannt: " + wash.map(function (w) { return w.friendly_name; }).join(", ")
-      : "Keine WashData-Geräte erkannt.";
-
-    const entities = await (await fetch("api/ha/entities")).json();
-    const datalist = document.getElementById("ha-entities");
-    datalist.innerHTML = "";
-    entities.forEach(function (entity) {
-      const option = document.createElement("option");
-      option.value = entity.entity_id;
-      datalist.appendChild(option);
-    });
-  }
-
-  async function loadAll() {
-    try {
-      await loadDashboard();
-      await loadForecasts();
-      await loadPatterns();
-      await loadDevices();
-    } catch (error) {
-      document.getElementById("header-status").textContent = "API nicht erreichbar";
-      console.error(error);
-    }
-  }
-
-  loadAll();
+loadAll();
+// Auto-refresh every 10 seconds
+setInterval(async function () {
+  try {
+    var data = await loadDashboard();
+    renderCascade(data);
+  } catch (_) {}
+}, 10000);
 </script>
 </body>
 </html>
