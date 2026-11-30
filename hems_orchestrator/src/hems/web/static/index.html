@@ -1484,7 +1484,7 @@ async function loadDevices() {
     delBtn.className = "sm danger";
     delBtn.textContent = "Löschen";
     delBtn.addEventListener("click", async function () {
-      if (!confirm("Gerät "" + d.name + "" wirklich löschen?")) return;
+      if (!confirm('Gerät "' + d.name + '" wirklich löschen?')) return;
       await fetch("api/devices/" + encodeURIComponent(d.device_id), { method: "DELETE" });
       loadDevices();
     });
