@@ -32,6 +32,7 @@ from hems.hil.replay_driver import (
     ReplayDriver,
 )
 from hems.io.emhass_client import EmhassResult
+from hems.io.market_client import MarketForecast
 from hems.models import ProposedSetpoints, SystemInputs
 
 
@@ -56,7 +57,22 @@ class BenchmarkEmhassClient(FaultInjectingEmhassClient):
     def __init__(self, config: AppConfig) -> None:
         super().__init__(config)
 
-    async def optimize(self, inputs: SystemInputs) -> EmhassResult:
+    async def optimize(
+        self,
+        inputs: SystemInputs,
+        aggregated_load_w: list[float] | None = None,
+        market_forecast: MarketForecast | None = None,
+    ) -> EmhassResult:
+        """Signatur identisch zu ``EmhassClient.optimize`` (Regression §14.1).
+
+        Der ``ControlScheduler`` ruft ``optimize(inputs, market_forecast=...)`` auf.
+        Fehlten diese Parameter, warf der Aufruf ``TypeError``, der vom Scheduler
+        als EMHASS-Ausfall gewertet wurde -> jeder Benchmark-Lauf landete still im
+        Prio-4-Fallback (``emhass_status="stale"``). ``aggregated_load_w`` und
+        ``market_forecast`` bleiben im deterministischen Offline-Optimierer
+        bewusst ungenutzt (kein HTTP, keine Prognoseabhaengigkeit).
+        """
+        del aggregated_load_w, market_forecast  # deterministischer Offline-Optimierer
         if self.timeout_fault_active():
             return EmhassResult(
                 status="timeout",

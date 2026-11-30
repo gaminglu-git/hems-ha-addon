@@ -18,7 +18,7 @@ from hems.hil.benchmark import (
     run_benchmark,
     soc_adjusted_cost,
 )
-from hems.hil.replay_driver import load_scenario
+from hems.hil.replay_driver import ReplayDriver, load_scenario
 from test_audit_logging import make_inputs
 
 
@@ -70,6 +70,37 @@ def test_benchmark_emhass_modes_differ() -> None:
     # Modus C drosselt die Wallbox (Netzbegrenzung) und die Batterieladung (hohe CO2).
     assert result_c.setpoints.wallbox_w <= result_b.setpoints.wallbox_w
     assert result_c.setpoints.battery_w <= result_b.setpoints.battery_w
+
+
+@pytest.mark.asyncio
+async def test_benchmark_client_survives_scheduler_mpc_cycle(tmp_path: Path) -> None:
+    """Regression (CODEBASE_KNOWLEDGE §14.1): Silent Failure im MPC-Pfad.
+
+    ``ControlScheduler.mpc_cycle`` ruft ``optimize(inputs, market_forecast=...)``
+    auf. Fehlte diese Signatur im Offline-Optimierer, wurde der ``TypeError`` als
+    EMHASS-Ausfall gewertet und jeder Benchmark-Lauf landete still im
+    Prio-4-Fallback (``emhass_status="stale"``, Regel ``P4_fallback_active``).
+    """
+    spec = ProfileSpec(
+        profile=ReferenceProfile.H25, steps=8, step_minutes=15, pv_peak_w=10000.0
+    )
+    scenario = generate_profile_csv(spec, tmp_path / "H25.csv")
+    config = AppConfig(
+        data_dir=tmp_path / "run",
+        operating_mode=OperatingMode.B_MARKET_ORIENTED,
+        dry_run=True,
+        mpc_interval_s=spec.step_minutes * 60,
+    )
+    driver = ReplayDriver(config, emhass_client=BenchmarkEmhassClient(config))
+    await driver.run(scenario)
+
+    record = driver.scheduler.last_decision
+    assert record is not None, "control_cycle must log at least one decision"
+    assert record.derivation.emhass_status == "ok"
+    assert record.derivation.emhass_status != "stale"
+    assert "P4_fallback_active" not in record.derivation.cascade_evaluated_rules
+    assert record.derivation.winning_priority != 4
+    assert record.derivation.emhass_proposed_setpoints_w is not None
 
 
 def test_soc_adjusted_cost_formula() -> None:

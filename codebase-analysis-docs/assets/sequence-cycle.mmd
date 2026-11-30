@@ -1,0 +1,34 @@
+sequenceDiagram
+  autonumber
+  participant MQTT
+  participant State as LiveState
+  participant Sch as ControlScheduler
+  participant FC as ForecastManager
+  participant MK as MarketDataClient
+  participant EM as EmhassClient
+  participant Cas as evaluate_cascade
+  participant Log as JSONL + SQLite
+  participant Reg as DeviceCommandDispatcher
+  participant Tra as VerificationTracker
+
+  Note over Sch: every mpc_interval_s (15 min)
+  Sch->>FC: refresh() (aggregated_uncontrollable_w)
+  Sch->>MK: get_forecast() (cache only, no HTTP)
+  Sch->>MQTT: apply first slot -> tariff/CO2
+  Sch->>EM: optimize(inputs, load, market)
+  EM-->>Sch: EmhassResult(ok|timeout|error)
+
+  Note over Sch: every control_loop_interval_s (1 Hz)
+  Sch->>Cas: evaluate_cascade(inputs, cfg, result, age)
+  Cas-->>Sch: outputs, derivation, trigger
+  alt should_log_decision == True
+    Sch->>Log: append JSONL + INSERT decisions
+    Sch->>MQTT: publish cmd or shadow/cmd topics
+    Sch->>Reg: apply_registry_load_shedding + dispatch
+    Sch->>MQTT: status/last_decision
+    Sch->>Tra: schedule_verification(...)
+    Tra-->>Log: after delay: verification JSONL + UPDATE
+  else deduplicated
+    Sch->>MQTT: publish outputs (still every cycle)
+    Sch->>Reg: dispatch
+  end

@@ -1,0 +1,35 @@
+flowchart LR
+  subgraph HA["Home Assistant OS (Supervisor)"]
+    MQTT[("Mosquitto<br/>core-mosquitto")]
+    CORE["HA Core API<br/>/states /history /services"]
+    EMHASS["EMHASS Add-on<br/>POST /action/naive-mpc-optim"]
+  end
+  subgraph ADDON["hems_orchestrator Add-on (Python 3.12 / asyncio)"]
+    ING["run_ingestion<br/>(aiomqtt subscribe)"]
+    LIVE["LiveState<br/>(SystemInputs snapshot)"]
+    SCH["ControlScheduler<br/>MPC 15 min / Control 1 Hz"]
+    CAS["evaluate_cascade<br/>(pure function)"]
+    AUD["JsonlLogger + SqliteAuditStore"]
+    VER["VerificationTracker<br/>(Clock protocol)"]
+    REG["DeviceRegistry +<br/>DeviceCommandDispatcher"]
+    FCM["ForecastManager<br/>(96-slot, patterns)"]
+    FML["ForecastMLManager<br/>(sklearn quantiles)"]
+    WEB["FastAPI ingress UI<br/>:8099"]
+  end
+  EXT{{"Energy-Charts / aWATTar"}}
+
+  MQTT -->|"hems/sensors/state<br/>hems/dso/14a_signal<br/>hems/control/*"| ING
+  ING --> LIVE --> SCH --> CAS --> SCH
+  SCH --> AUD
+  SCH --> VER --> AUD
+  SCH -->|"cmd/... or shadow/cmd/..."| MQTT
+  SCH --> REG -->|"MQTT / HA service"| MQTT
+  SCH -->|"runtimeparams"| EMHASS
+  EMHASS -->|"P_batt, P_deferrable*"| SCH
+  FCM -->|"aggregated_uncontrollable_w"| SCH
+  FML -->|"hems/forecast_ml/* + discovery"| MQTT
+  EXT -->|"spot price / ren share"| SCH
+  CORE --> FCM
+  CORE --> REG
+  WEB --> REG
+  WEB --> SCH

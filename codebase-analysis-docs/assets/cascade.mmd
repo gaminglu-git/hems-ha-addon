@@ -1,0 +1,12 @@
+flowchart TD
+  S0["Step 0 - base setpoints<br/>A_BASELINE -> baseline (P3)<br/>EMHASS ok+fresh -> setpoints (P3)<br/>else baseline capped (P4)"]
+  S1["Step 1 - P2 comfort<br/>HP temp band, EV target SoC<br/>min-power round-up to 1380 W"]
+  S15["Step 1.5 - SG-Ready pre-quantisation<br/>0 | 0.5*nom | 1.0*nom"]
+  S2A["Step 2a - §14a EnWG<br/>P_steuve,grid <= limit_14a<br/>shed: battery charge -> wallbox -> HP"]
+  S2B["Step 2b - §9 EEG feed-in<br/>charge battery with surplus<br/>then §14a re-clamp (K6)"]
+  S2C["Step 2c - house fuse<br/>p_grid_est <= house_fuse_limit_w"]
+  S25["Step 2.5 - global clamps<br/>wallbox in 0..1380 -> 0<br/>battery +-max, HP 0..nominal"]
+  OUT["ControlOutputs<br/>cmd_wallbox_w<br/>cmd_battery_w<br/>cmd_heatpump_sg_ready / _w_est"]
+
+  S0 --> S1 --> S15 --> S2A --> S2B --> S2C --> S25 --> OUT
+  S2A -.->|"violation -> winning_priority=1"| S2B
