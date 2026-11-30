@@ -439,17 +439,96 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 .device-card .dc-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .device-card .dc-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
-/* ADD-DEVICE COLLAPSIBLE */
-.collapsible-btn {
-  display: flex; align-items: center; gap: 8px; width: 100%;
+/* ═══════════════════════════════════════════════════
+   DEVICE WIZARD
+═══════════════════════════════════════════════════ */
+.wiz-open-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
   background: var(--surface2); border: 1.5px dashed var(--border);
-  border-radius: var(--radius); padding: 12px 16px; font-weight: 600; font-size: 13px;
+  border-radius: var(--radius); padding: 14px 16px; font-weight: 600; font-size: 13px;
   color: var(--muted); cursor: pointer;
   transition: border-color var(--transition), color var(--transition);
 }
-.collapsible-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--surface2); }
-.collapsible-body { display: none; margin-top: 12px; }
-.collapsible-body.open { display: block; }
+.wiz-open-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--surface2); }
+
+/* Modal overlay */
+#wiz-modal {
+  display: none; position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,.55); align-items: center; justify-content: center; padding: 16px;
+}
+#wiz-modal.open { display: flex; }
+.wiz-box {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: 0 8px 40px rgba(0,0,0,.5); width: 100%; max-width: 540px;
+  max-height: 90vh; overflow-y: auto;
+}
+.wiz-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-bottom: 1px solid var(--border);
+}
+.wiz-header h2 { font-size: 15px; font-weight: 700; }
+.wiz-close { background: none; border: none; font-size: 20px; color: var(--muted); line-height: 1; padding: 2px 6px; }
+.wiz-close:hover { color: var(--text); background: none; }
+.wiz-body { padding: 20px; }
+.wiz-footer {
+  padding: 14px 20px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+
+/* Step indicator */
+.wiz-steps {
+  display: flex; align-items: center; gap: 0; margin-bottom: 20px;
+}
+.wiz-step-dot {
+  width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: var(--muted); flex-shrink: 0;
+  transition: all var(--transition);
+}
+.wiz-step-dot.active { border-color: var(--accent); color: var(--accent); background: rgba(79,157,255,.1); }
+.wiz-step-dot.done { border-color: var(--ok); background: var(--ok); color: #fff; }
+.wiz-step-line { flex: 1; height: 2px; background: var(--border); }
+.wiz-step-line.done { background: var(--ok); }
+.wiz-step-label { font-size: 11px; color: var(--muted); text-align: center; margin-top: 4px; }
+
+/* Step pages */
+.wiz-page { display: none; }
+.wiz-page.active { display: block; }
+
+/* Category tiles (Step 1) */
+.cat-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+}
+@media (max-width: 400px) { .cat-grid { grid-template-columns: repeat(2, 1fr); } }
+.cat-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 16px 8px; border-radius: var(--radius);
+  border: 2px solid var(--border); background: var(--surface2);
+  cursor: pointer; text-align: center; transition: all var(--transition);
+}
+.cat-tile:hover { border-color: var(--muted); }
+.cat-tile.selected { border-color: var(--accent); background: rgba(79,157,255,.08); }
+.cat-tile .cat-icon { font-size: 28px; line-height: 1; }
+.cat-tile .cat-name { font-size: 12px; font-weight: 600; }
+.cat-tile .cat-desc { font-size: 10px; color: var(--muted); }
+
+/* Step fields */
+.wiz-field { margin-bottom: 14px; }
+.wiz-field label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+.wiz-field input, .wiz-field select { width: 100%; }
+.wiz-field .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.wiz-field .error { font-size: 11px; color: var(--warn); margin-top: 3px; display: none; }
+.wiz-field .error.show { display: block; }
+.wiz-preview { background: var(--surface2); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+.wiz-preview strong { color: var(--text); }
+
+/* Power range row */
+.power-range { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+/* Advanced toggle */
+.advanced-toggle { font-size: 11px; color: var(--accent); cursor: pointer; background: none; border: none; padding: 0; margin: 8px 0 14px; }
+.advanced-fields { display: none; padding: 12px; background: var(--surface2); border-radius: 8px; margin-bottom: 14px; }
+.advanced-fields.open { display: block; }
 
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 14px; }
 .grid-form .field { display: flex; flex-direction: column; gap: 3px; }
@@ -841,75 +920,14 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       </div>
       <div class="device-cards" id="device-list"></div>
 
-      <!-- Add-Device Klappbereich -->
+      <!-- Add-Device Wizard Button -->
       <div class="mt-16">
-        <button type="button" class="collapsible-btn" id="add-toggle">
-          + Neues Gerät hinzufügen
+        <button type="button" class="wiz-open-btn" id="wiz-open-btn">
+          <span style="font-size:18px">+</span> Neues Gerät hinzufügen
         </button>
-        <div class="collapsible-body" id="add-body">
-          <div class="card mt-8">
-            <div class="row" style="margin-bottom:12px">
-              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-                <input id="form-controllable" type="checkbox" checked style="width:auto">
-                Steuerbares Gerät (mit Aktor)
-              </label>
-            </div>
-            <div class="grid-form">
-              <div class="field"><label for="f-name">Name</label><input id="f-name" type="text" placeholder="z.B. Wallbox Carport"></div>
-              <div class="field"><label for="f-id">Geräte-ID</label><input id="f-id" type="text" placeholder="z.B. wallbox_main"></div>
-              <div class="field"><label for="f-category">Kategorie</label>
-                <select id="f-category">
-                  <option value="wallbox">Wallbox</option>
-                  <option value="battery">Batterie</option>
-                  <option value="heatpump">Wärmepumpe</option>
-                  <option value="deferrable_load">Verschiebelast</option>
-                  <option value="appliance_cycle">Haushaltsgerät</option>
-                  <option value="monitored_load">Überwachte Last</option>
-                </select>
-              </div>
-              <div class="field"><label for="f-mode">Regelungsart</label>
-                <select id="f-mode">
-                  <option value="continuous_watt">continuous_watt</option>
-                  <option value="binary_switch">binary_switch</option>
-                  <option value="sg_ready">sg_ready</option>
-                  <option value="none">none</option>
-                </select>
-              </div>
-              <div class="field"><label for="f-min">Mindestleistung (W)</label><input id="f-min" type="number" value="0"></div>
-              <div class="field"><label for="f-max">Maximalleistung (W)</label><input id="f-max" type="number" value="2000"></div>
-              <div class="field"><label for="f-nominal">Nennleistung (W)</label><input id="f-nominal" type="number" value="1000"></div>
-              <div class="field"><label for="f-priority">Prioritätsrang</label><input id="f-priority" type="number" value="50"></div>
-              <div class="field"><label for="f-power-sensor">Leistungssensor (HA-Entität)</label><input id="f-power-sensor" type="text" list="ha-entities" placeholder="sensor.wallbox_power"></div>
-              <div class="field"><label for="f-state-sensor">Zustandssensor (HA-Entität)</label><input id="f-state-sensor" type="text" list="ha-entities" placeholder="sensor.wallbox_status"></div>
-              <div class="field"><label for="f-washdata">WashData-Präfix</label><input id="f-washdata" type="text" placeholder="optional"></div>
-              <div class="field" style="align-self:end">
-                <label for="f-14a" style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:0">
-                  <input id="f-14a" type="checkbox" checked style="width:auto"> § 14a SteuVE
-                </label>
-              </div>
-            </div>
-            <!-- Aktor-Felder (nur bei steuerbar) -->
-            <div class="actor-fields" id="actor-fields" style="margin-top:14px">
-              <hr class="section-divider" style="margin:0 0 12px">
-              <div class="section-title">Aktor-Konfiguration</div>
-              <div class="grid-form">
-                <div class="field"><label for="f-transport">Transport</label>
-                  <select id="f-transport">
-                    <option value="mqtt">MQTT</option>
-                    <option value="ha_service">HA Service</option>
-                  </select>
-                </div>
-                <div class="field"><label for="f-topic">MQTT-Topic / HA-Entität</label><input id="f-topic" type="text" list="ha-entities" placeholder="hems/cmd/wallbox"></div>
-              </div>
-            </div>
-            <datalist id="ha-entities"></datalist>
-            <div class="row mt-16">
-              <button type="button" class="primary" id="add-device">Gerät speichern</button>
-              <span class="muted" id="device-status" style="font-size:12px"></span>
-            </div>
-          </div>
-        </div>
       </div>
+      <datalist id="ha-entities"></datalist>
+      <span class="muted" id="device-status" style="font-size:12px;display:block;margin-top:8px"></span>
     </div>
 
     <!-- WashData-Erkennung -->
@@ -932,6 +950,9 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       <div class="panel-header">
         <h2>Revisions-Audit-Log</h2>
         <div class="row">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer">
+            <input id="audit-only-14a" type="checkbox" style="width:auto"> Nur § 14a
+          </label>
           <button type="button" class="sm" id="audit-refresh">↺ Aktualisieren</button>
           <button type="button" class="sm primary" id="audit-export-json">↓ JSONL</button>
           <button type="button" class="sm primary" id="audit-export-sqlite">↓ SQLite</button>
@@ -971,6 +992,226 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 
 </main>
 
+<!-- ══════════════════════════════════════════════════
+     DEVICE WIZARD MODAL
+══════════════════════════════════════════════════ -->
+<div id="wiz-modal" role="dialog" aria-modal="true" aria-label="Gerät hinzufügen">
+  <div class="wiz-box">
+    <div class="wiz-header">
+      <h2 id="wiz-title">Gerät hinzufügen</h2>
+      <button type="button" class="wiz-close" id="wiz-close-btn" aria-label="Schließen">✕</button>
+    </div>
+    <div class="wiz-body">
+
+      <!-- Step dots -->
+      <div>
+        <div class="wiz-steps">
+          <div class="wiz-step-dot active" id="wdot-1">1</div>
+          <div class="wiz-step-line" id="wline-1"></div>
+          <div class="wiz-step-dot" id="wdot-2">2</div>
+          <div class="wiz-step-line" id="wline-2"></div>
+          <div class="wiz-step-dot" id="wdot-3">3</div>
+        </div>
+        <div style="display:grid;grid-template-columns:28px 1fr 28px 1fr 28px;gap:0;margin-top:4px;">
+          <div class="wiz-step-label" style="grid-column:1">1</div>
+          <div></div>
+          <div class="wiz-step-label" style="grid-column:3;text-align:center">2</div>
+          <div></div>
+          <div class="wiz-step-label" style="grid-column:5;text-align:right">3</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:2px;">
+          <span>Gerätetyp</span><span>Sensoren</span><span>Steuerung</span>
+        </div>
+      </div>
+
+      <!-- ─── Step 1: Gerätetyp ─── -->
+      <div class="wiz-page active" id="wiz-p1">
+        <p class="muted" style="font-size:12px;margin-bottom:14px">
+          Wähle den Gerätetyp. Passende Standardwerte werden automatisch vorausgefüllt.
+        </p>
+        <div class="cat-grid">
+          <div class="cat-tile" data-cat="wallbox" data-icon="🔌" data-ctrl="true"
+               data-mode="continuous_watt" data-min="1380" data-max="22000" data-nom="11000"
+               data-14a="true" data-prio="10"
+               data-desc="Steuerbar · § 14a SteuVE">
+            <span class="cat-icon">🔌</span>
+            <span class="cat-name">Wallbox</span>
+            <span class="cat-desc">Ladestation E-Auto</span>
+          </div>
+          <div class="cat-tile" data-cat="battery" data-icon="🔋" data-ctrl="true"
+               data-mode="continuous_watt" data-min="0" data-max="10000" data-nom="5000"
+               data-14a="true" data-prio="20"
+               data-desc="Steuerbar · § 14a SteuVE">
+            <span class="cat-icon">🔋</span>
+            <span class="cat-name">Batterie</span>
+            <span class="cat-desc">Heimspeicher</span>
+          </div>
+          <div class="cat-tile" data-cat="heatpump" data-icon="♨️" data-ctrl="true"
+               data-mode="sg_ready" data-min="0" data-max="6000" data-nom="3000"
+               data-14a="true" data-prio="30"
+               data-desc="SG-Ready · § 14a SteuVE">
+            <span class="cat-icon">♨️</span>
+            <span class="cat-name">Wärme&shy;pumpe</span>
+            <span class="cat-desc">SG-Ready Steuerung</span>
+          </div>
+          <div class="cat-tile" data-cat="deferrable_load" data-icon="⏱" data-ctrl="true"
+               data-mode="binary_switch" data-min="0" data-max="3000" data-nom="2000"
+               data-14a="false" data-prio="50"
+               data-desc="Ein/Aus-Steuerung">
+            <span class="cat-icon">⏱</span>
+            <span class="cat-name">Verschiebelast</span>
+            <span class="cat-desc">Spül-/Waschmaschine</span>
+          </div>
+          <div class="cat-tile" data-cat="appliance_cycle" data-icon="🧺" data-ctrl="false"
+               data-mode="none" data-min="0" data-max="2500" data-nom="2000"
+               data-14a="false" data-prio="60"
+               data-desc="Nur Prognose">
+            <span class="cat-icon">🧺</span>
+            <span class="cat-name">Haushalts&shy;gerät</span>
+            <span class="cat-desc">WashData-Zyklus</span>
+          </div>
+          <div class="cat-tile" data-cat="monitored_load" data-icon="👁" data-ctrl="false"
+               data-mode="none" data-min="0" data-max="5000" data-nom="1000"
+               data-14a="false" data-prio="80"
+               data-desc="Nur Überwachung">
+            <span class="cat-icon">👁</span>
+            <span class="cat-name">Nur überwachen</span>
+            <span class="cat-desc">Reine Messung</span>
+          </div>
+        </div>
+        <div id="wiz-cat-hint" class="muted" style="font-size:11px;margin-top:10px;min-height:18px"></div>
+      </div>
+
+      <!-- ─── Step 2: Name & Sensoren ─── -->
+      <div class="wiz-page" id="wiz-p2">
+        <div class="wiz-preview" id="wiz-preview-cat">
+          Typ: <strong id="wp-cat">–</strong>
+        </div>
+
+        <div class="wiz-field">
+          <label for="wf-name">Name <span style="color:var(--warn)">*</span></label>
+          <input id="wf-name" type="text" placeholder="z.B. Wallbox Carport" autocomplete="off">
+          <div class="error" id="wf-name-err">Bitte einen Namen eingeben.</div>
+        </div>
+
+        <div class="wiz-field">
+          <label for="wf-id">Geräte-ID <span style="color:var(--warn)">*</span></label>
+          <input id="wf-id" type="text" placeholder="z.B. wallbox_carport" autocomplete="off">
+          <div class="hint">Nur Kleinbuchstaben, Ziffern, _ und –</div>
+          <div class="error" id="wf-id-err">Nur a–z, 0–9, _ und – erlaubt.</div>
+        </div>
+
+        <div class="wiz-field">
+          <label for="wf-power-sensor">Leistungssensor (HA-Entität)</label>
+          <input id="wf-power-sensor" type="text" list="wiz-ha-entities" placeholder="sensor.wallbox_power (optional)">
+          <div class="hint" id="wf-power-hint"></div>
+        </div>
+
+        <div class="wiz-field" id="wf-soc-wrap" style="display:none">
+          <label for="wf-soc-sensor">SoC-Sensor (nur Batterie)</label>
+          <input id="wf-soc-sensor" type="text" list="wiz-ha-entities" placeholder="sensor.battery_soc">
+        </div>
+
+        <div class="wiz-field">
+          <label for="wf-state-sensor">Zustandssensor</label>
+          <input id="wf-state-sensor" type="text" list="wiz-ha-entities" placeholder="binary_sensor.wallbox_charging (optional)">
+        </div>
+
+        <datalist id="wiz-ha-entities"></datalist>
+      </div>
+
+      <!-- ─── Step 3: Steuerung ─── -->
+      <div class="wiz-page" id="wiz-p3">
+        <div class="wiz-preview">
+          <strong id="wp-name2">–</strong> ·
+          <span id="wp-cat2" class="badge" style="margin-left:4px">–</span>
+        </div>
+
+        <!-- Nur-Überwachung Info -->
+        <div id="wiz-no-ctrl-info" style="display:none">
+          <div class="card" style="background:var(--surface2);border-color:var(--border)">
+            <p style="font-size:13px;color:var(--muted)">
+              Dieses Gerät ist <strong>nicht steuerbar</strong> – es wird nur überwacht
+              und fließt in die Lastprognose ein. Keine Aktor-Konfiguration nötig.
+            </p>
+          </div>
+        </div>
+
+        <!-- Steuerbar: Transport + Topic -->
+        <div id="wiz-ctrl-fields">
+          <div class="wiz-field">
+            <label for="wf-transport">Übertragungsweg</label>
+            <select id="wf-transport">
+              <option value="mqtt">MQTT-Topic</option>
+              <option value="ha_service">Home Assistant Service</option>
+            </select>
+          </div>
+          <div class="wiz-field">
+            <label for="wf-topic" id="wf-topic-label">MQTT-Kommando-Topic</label>
+            <input id="wf-topic" type="text" list="wiz-ha-entities" placeholder="hems/cmd/wallbox">
+            <div class="hint" id="wf-topic-hint">Beispiel: hems/cmd/wallbox_carport</div>
+          </div>
+        </div>
+
+        <!-- Leistungsbereich -->
+        <div class="wiz-field">
+          <label>Leistungsbereich</label>
+          <div class="power-range">
+            <div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:3px">Min (W)</div>
+              <input id="wf-min" type="number" min="0" value="0">
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:3px">Max (W)</div>
+              <input id="wf-max" type="number" min="1" value="2000">
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:3px">Nenn (W)</div>
+              <input id="wf-nom" type="number" min="1" value="1000">
+            </div>
+          </div>
+        </div>
+
+        <!-- § 14a -->
+        <div class="wiz-field" id="wf-14a-wrap">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px">
+            <input id="wf-14a" type="checkbox" style="width:auto">
+            Als § 14a SteuVE einstufen
+          </label>
+          <div class="hint">
+            Netzbetreiber kann den Verbrauch dieses Geräts im Rahmen von § 14a EnWG begrenzen.
+            Für Wallbox, Batterie &amp; Wärmepumpe gesetzlich vorgeschrieben wenn Netzanschluss &gt; 4,2 kW.
+          </div>
+        </div>
+
+        <!-- Erweitert -->
+        <button type="button" class="advanced-toggle" id="wiz-adv-toggle">▾ Erweiterte Einstellungen</button>
+        <div class="advanced-fields" id="wiz-adv-fields">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="wiz-field" style="margin:0">
+              <label for="wf-prio">Prioritätsrang (1–100)</label>
+              <input id="wf-prio" type="number" min="1" max="100" value="50">
+              <div class="hint">Kleiner = höhere Priorität im Dispatch</div>
+            </div>
+            <div class="wiz-field" style="margin:0">
+              <label for="wf-washdata">WashData-Präfix</label>
+              <input id="wf-washdata" type="text" placeholder="optional">
+            </div>
+          </div>
+        </div>
+
+        <div id="wiz-save-status" class="muted" style="font-size:12px;margin-top:8px;min-height:18px"></div>
+      </div>
+
+    </div><!-- /wiz-body -->
+    <div class="wiz-footer">
+      <button type="button" class="sm" id="wiz-back-btn" style="display:none">← Zurück</button>
+      <div class="spacer"></div>
+      <button type="button" class="primary" id="wiz-next-btn">Weiter →</button>
+    </div>
+  </div>
+</div>
+
 <script>
 /* ═══════════════════════════════════════════════════
    STATE
@@ -994,7 +1235,7 @@ document.querySelectorAll("nav.tabs button").forEach(function (btn) {
     btn.classList.add("active");
     btn.setAttribute("aria-selected", "true");
     document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
-    if (btn.dataset.tab === "audit") renderAuditPage();
+    if (btn.dataset.tab === "audit") loadAudit();
   });
 });
 
@@ -1003,21 +1244,6 @@ document.querySelectorAll("nav.tabs button").forEach(function (btn) {
 ═══════════════════════════════════════════════════ */
 document.getElementById("theme-toggle").addEventListener("click", function () {
   document.body.classList.toggle("light");
-});
-
-/* ═══════════════════════════════════════════════════
-   COLLAPSIBLE (Add-Device)
-═══════════════════════════════════════════════════ */
-document.getElementById("add-toggle").addEventListener("click", function () {
-  var body = document.getElementById("add-body");
-  body.classList.toggle("open");
-  this.textContent = body.classList.contains("open")
-    ? "✕ Formular schließen"
-    : "+ Neues Gerät hinzufügen";
-});
-
-document.getElementById("form-controllable").addEventListener("change", function (e) {
-  document.getElementById("actor-fields").style.display = e.target.checked ? "block" : "none";
 });
 
 /* ═══════════════════════════════════════════════════
@@ -1036,7 +1262,10 @@ function fmtW(val) {
 }
 
 function sgLabel(sg) {
-  var map = { 1: "SG 1 – Sperre", 2: "SG 2 – Normal", 3: "SG 3 – Empfehlung", 4: "SG 4 – Boost" };
+  var map = {
+    1: "SG 1 – Sperre", 2: "SG 2 – Normal", 3: "SG 3 – Empfehlung", 4: "SG 4 – Boost",
+    BLOCKED: "SG 1 – Sperre", NORMAL: "SG 2 – Normal", RECOMMENDED: "SG 3 – Empfehlung", BOOST: "SG 4 – Boost"
+  };
   return map[sg] || ("SG " + sg);
 }
 
@@ -1501,6 +1730,7 @@ async function loadDevices() {
 
   // HA entity datalist
   var entities = await (await fetch("api/ha/entities")).json();
+  wizHaEntities = entities;  // cache for wizard
   var dl = document.getElementById("ha-entities");
   dl.innerHTML = "";
   entities.forEach(function (e) {
@@ -1511,62 +1741,85 @@ async function loadDevices() {
 }
 
 /* ═══════════════════════════════════════════════════
-   TAB 5: AUDIT-LOG  (uses dashboard last_decision as single entry)
+   TAB 5: AUDIT-LOG  (paginated via /api/audit)
 ═══════════════════════════════════════════════════ */
+var auditTotal = 0;
+
 function renderAuditPage() {
   var rows = document.getElementById("audit-rows");
   if (!auditData.length) {
     rows.innerHTML = "<tr><td colspan='8' class='muted' style='padding:16px;text-align:center'>Keine Log-Einträge verfügbar.</td></tr>";
+    document.getElementById("audit-page-info").textContent = "Seite 1 / 1 (0 Einträge)";
+    document.getElementById("audit-prev").disabled = true;
+    document.getElementById("audit-next").disabled = true;
     return;
   }
-  var start = auditPage * AUDIT_PAGE_SIZE;
-  var page  = auditData.slice(start, start + AUDIT_PAGE_SIZE);
   rows.innerHTML = "";
-  page.forEach(function (entry) {
+  auditData.forEach(function (entry) {
     var tr = document.createElement("tr");
-    var prio = (entry.derivation && entry.derivation.winning_priority) || "–";
-    var out  = entry.outputs || {};
+    var prio = entry.winning_priority || "–";
     tr.className = (prio == 1 ? "p1-row" : "") + (entry.dry_run ? " shadow-row" : "");
     tr.innerHTML =
-      "<td>" + (entry.timestamp || "–") + "</td>" +
+      "<td>" + (entry.timestamp_utc || "–") + "</td>" +
       "<td><span class='badge " + (prio == 1 ? "crit" : prio == 2 ? "warn" : "") + "'>P" + prio + "</span></td>" +
-      "<td>" + (entry.trigger || "–") + "</td>" +
-      "<td>" + fmtW(out.cmd_wallbox_w) + "</td>" +
-      "<td>" + ((out.cmd_battery_w >= 0 ? "+" : "") + fmtW(out.cmd_battery_w)) + "</td>" +
-      "<td>" + (out.cmd_heatpump_sg_ready ? sgLabel(out.cmd_heatpump_sg_ready) : "–") + "</td>" +
-      "<td>" + (entry.inputs && entry.inputs.dso_14a_active ? '<span class="badge crit">Aktiv</span>' : "–") + "</td>" +
+      "<td>" + (entry.trigger_reason || "–") + "</td>" +
+      "<td>" + fmtW(entry.cmd_wallbox_w) + "</td>" +
+      "<td>" + ((entry.cmd_battery_w >= 0 ? "+" : "") + fmtW(entry.cmd_battery_w)) + "</td>" +
+      "<td>" + (entry.cmd_heatpump_sg_ready ? sgLabel(entry.cmd_heatpump_sg_ready) : "–") + "</td>" +
+      "<td>" + (entry.dso_14a_active ? '<span class="badge crit">Aktiv</span>' : "–") + "</td>" +
       "<td>" + (entry.dry_run ? '<span class="badge warn">Shadow</span>' : '<span class="badge ok">Live</span>') + "</td>";
     rows.appendChild(tr);
   });
-  var totalPages = Math.ceil(auditData.length / AUDIT_PAGE_SIZE) || 1;
+  var totalPages = Math.ceil(auditTotal / AUDIT_PAGE_SIZE) || 1;
   document.getElementById("audit-page-info").textContent =
-    "Seite " + (auditPage + 1) + " / " + totalPages + " (" + auditData.length + " Einträge)";
+    "Seite " + (auditPage + 1) + " / " + totalPages + " (" + auditTotal + " Einträge)";
   document.getElementById("audit-prev").disabled = auditPage === 0;
   document.getElementById("audit-next").disabled = auditPage >= totalPages - 1;
 }
 
 async function loadAudit() {
-  // Currently populates from dashboard last_decision
-  // When a /api/audit endpoint is added, swap in here.
-  var data = await (await fetch("api/dashboard")).json();
-  auditData = data.last_decision ? [data.last_decision] : [];
+  var only14a = document.getElementById("audit-only-14a").checked;
+  var offset = auditPage * AUDIT_PAGE_SIZE;
+  var url = "api/audit?limit=" + AUDIT_PAGE_SIZE + "&offset=" + offset + "&only_14a=" + only14a;
+  var resp = await fetch(url);
+  if (!resp.ok) {
+    auditData = [];
+    auditTotal = 0;
+    renderAuditPage();
+    return;
+  }
+  var data = await resp.json();
+  auditData = data.items || [];
+  auditTotal = data.total || 0;
   renderAuditPage();
 }
 
+function triggerAuditDownload(relativePath, filename) {
+  var link = document.createElement("a");
+  link.href = relativePath;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
 document.getElementById("audit-refresh").addEventListener("click", loadAudit);
+document.getElementById("audit-only-14a").addEventListener("change", function () {
+  auditPage = 0;
+  loadAudit();
+});
 document.getElementById("audit-prev").addEventListener("click", function () {
-  if (auditPage > 0) { auditPage--; renderAuditPage(); }
+  if (auditPage > 0) { auditPage--; loadAudit(); }
 });
 document.getElementById("audit-next").addEventListener("click", function () {
-  if ((auditPage + 1) * AUDIT_PAGE_SIZE < auditData.length) { auditPage++; renderAuditPage(); }
+  if ((auditPage + 1) * AUDIT_PAGE_SIZE < auditTotal) { auditPage++; loadAudit(); }
 });
 
-// Export buttons (open file download via backend when endpoint exists, else inform user)
 document.getElementById("audit-export-json").addEventListener("click", function () {
-  alert("JSONL-Export: Datei liegt unter /data/logs/decision_trace.jsonl im Container.\nFür direkten Download bitte /api/audit/export Endpunkt ergänzen.");
+  triggerAuditDownload("api/audit/export/jsonl", "decision_trace.jsonl");
 });
 document.getElementById("audit-export-sqlite").addEventListener("click", function () {
-  alert("SQLite-Export: Datei liegt unter /data/db/hems_audit.db im Container.\nFür direkten Download bitte /api/audit/export/db Endpunkt ergänzen.");
+  triggerAuditDownload("api/audit/export/db", "hems_audit.db");
 });
 
 /* ═══════════════════════════════════════════════════
@@ -1604,38 +1857,266 @@ document.getElementById("sync-washdata").addEventListener("click", async functio
   loadDevices();
 });
 
-document.getElementById("add-device").addEventListener("click", async function () {
-  var controllable = document.getElementById("form-controllable").checked;
-  var transport    = controllable ? document.getElementById("f-transport").value : "none";
-  var topic        = document.getElementById("f-topic").value.trim();
+/* ═══════════════════════════════════════════════════
+   DEVICE WIZARD LOGIC
+═══════════════════════════════════════════════════ */
+var wizStep = 1;
+var wizData = {};  // accumulated across steps
+var wizHaEntities = [];
+
+var CAT_DEFAULTS = {
+  wallbox:          { ctrl: true,  mode: "continuous_watt", min: 1380, max: 22000, nom: 11000, s14a: true,  prio: 10,  label: "Wallbox",        icon: "🔌" },
+  battery:          { ctrl: true,  mode: "continuous_watt", min: 0,    max: 10000, nom: 5000,  s14a: true,  prio: 20,  label: "Batterie",       icon: "🔋" },
+  heatpump:         { ctrl: true,  mode: "sg_ready",        min: 0,    max: 6000,  nom: 3000,  s14a: true,  prio: 30,  label: "Wärmepumpe",     icon: "♨️" },
+  deferrable_load:  { ctrl: true,  mode: "binary_switch",   min: 0,    max: 3000,  nom: 2000,  s14a: false, prio: 50,  label: "Verschiebelast", icon: "⏱" },
+  appliance_cycle:  { ctrl: false, mode: "none",             min: 0,    max: 2500,  nom: 2000,  s14a: false, prio: 60,  label: "Haushaltsgerät", icon: "🧺" },
+  monitored_load:   { ctrl: false, mode: "none",             min: 0,    max: 5000,  nom: 1000,  s14a: false, prio: 80,  label: "Nur überwachen", icon: "👁" },
+};
+
+var MODE_LABELS = {
+  continuous_watt: "Stufenlos (Watt)",
+  binary_switch:   "Ein/Aus-Schalter",
+  sg_ready:        "SG-Ready (4 Stufen)",
+  none:            "Keine Steuerung",
+};
+
+function wizOpen() {
+  wizStep = 1;
+  wizData = {};
+  document.querySelectorAll(".cat-tile").forEach(function(t) { t.classList.remove("selected"); });
+  document.getElementById("wf-name").value = "";
+  document.getElementById("wf-id").value = "";
+  document.getElementById("wf-power-sensor").value = "";
+  document.getElementById("wf-soc-sensor").value = "";
+  document.getElementById("wf-state-sensor").value = "";
+  document.getElementById("wiz-save-status").textContent = "";
+  document.getElementById("wiz-adv-fields").classList.remove("open");
+  document.getElementById("wiz-adv-toggle").textContent = "▾ Erweiterte Einstellungen";
+  wizGoTo(1);
+  document.getElementById("wiz-modal").classList.add("open");
+
+  // Populate HA entity datalist from cached list
+  var dl = document.getElementById("wiz-ha-entities");
+  dl.innerHTML = "";
+  wizHaEntities.forEach(function(e) {
+    var opt = document.createElement("option");
+    opt.value = e.entity_id;
+    opt.textContent = e.entity_id;
+    dl.appendChild(opt);
+  });
+}
+
+function wizClose() {
+  document.getElementById("wiz-modal").classList.remove("open");
+}
+
+function wizGoTo(step) {
+  wizStep = step;
+  for (var i = 1; i <= 3; i++) {
+    document.getElementById("wiz-p" + i).classList.toggle("active", i === step);
+    var dot = document.getElementById("wdot-" + i);
+    dot.classList.remove("active", "done");
+    if (i < step)  dot.classList.add("done"), dot.textContent = "✓";
+    if (i === step) dot.classList.add("active"), dot.textContent = String(i);
+    if (i > step)  dot.textContent = String(i);
+  }
+  for (var j = 1; j <= 2; j++) {
+    document.getElementById("wline-" + j).classList.toggle("done", j < step);
+  }
+  var backBtn = document.getElementById("wiz-back-btn");
+  var nextBtn = document.getElementById("wiz-next-btn");
+  backBtn.style.display = step > 1 ? "inline-block" : "none";
+  if (step === 3) {
+    nextBtn.textContent = "💾 Gerät speichern";
+  } else {
+    nextBtn.textContent = "Weiter →";
+  }
+
+  // Step-specific setup
+  if (step === 2) {
+    var cat = wizData.category || "wallbox";
+    var def = CAT_DEFAULTS[cat] || {};
+    document.getElementById("wp-cat").textContent = (def.icon || "") + " " + (def.label || cat);
+    document.getElementById("wf-soc-wrap").style.display = cat === "battery" ? "block" : "none";
+    // Live sensor hint
+    document.getElementById("wf-power-hint").textContent =
+      cat === "wallbox"  ? "Empfehlung: sensor.<name>_power" :
+      cat === "battery"  ? "Empfehlung: sensor.battery_power" :
+      cat === "heatpump" ? "Empfehlung: sensor.heatpump_power" : "";
+    if (!document.getElementById("wf-name").value && wizData.category) {
+      document.getElementById("wf-name").focus();
+    }
+  }
+  if (step === 3) {
+    var cat3 = wizData.category || "wallbox";
+    var def3 = CAT_DEFAULTS[cat3] || {};
+    document.getElementById("wp-name2").textContent = wizData.name || "–";
+    document.getElementById("wp-cat2").textContent = (def3.icon || "") + " " + (def3.label || cat3);
+    var isCtrl = def3.ctrl !== false;
+    document.getElementById("wiz-no-ctrl-info").style.display = isCtrl ? "none" : "block";
+    document.getElementById("wiz-ctrl-fields").style.display   = isCtrl ? "block" : "none";
+    // Pre-fill power values from defaults if not yet set
+    if (!wizData._powerFilled) {
+      document.getElementById("wf-min").value = def3.min !== undefined ? def3.min : 0;
+      document.getElementById("wf-max").value = def3.max || 2000;
+      document.getElementById("wf-nom").value = def3.nom || 1000;
+      document.getElementById("wf-14a").checked = !!def3.s14a;
+      document.getElementById("wf-prio").value = def3.prio || 50;
+      wizData._powerFilled = true;
+    }
+    // Transport label update
+    updateTransportLabel();
+  }
+}
+
+function updateTransportLabel() {
+  var transport = document.getElementById("wf-transport").value;
+  document.getElementById("wf-topic-label").textContent =
+    transport === "mqtt" ? "MQTT-Kommando-Topic" : "HA-Entität (z.B. switch.wallbox)";
+  document.getElementById("wf-topic-hint").textContent =
+    transport === "mqtt"
+      ? "Beispiel: hems/cmd/" + (wizData.id || "geraet")
+      : "Beispiel: switch.wallbox_carport";
+}
+
+function wizValidateStep1() {
+  if (!wizData.category) {
+    document.getElementById("wiz-cat-hint").textContent = "⚠ Bitte einen Gerätetyp auswählen.";
+    document.getElementById("wiz-cat-hint").style.color = "var(--warn)";
+    return false;
+  }
+  return true;
+}
+
+function wizValidateStep2() {
+  var name = document.getElementById("wf-name").value.trim();
+  var id   = document.getElementById("wf-id").value.trim();
+  var ok = true;
+  document.getElementById("wf-name-err").classList.toggle("show", !name);
+  if (!name) ok = false;
+  var idOk = id.length > 0 && /^[a-z0-9_-]+$/.test(id);
+  document.getElementById("wf-id-err").classList.toggle("show", !idOk);
+  if (!idOk) ok = false;
+  return ok;
+}
+
+function wizCollectStep2() {
+  wizData.name         = document.getElementById("wf-name").value.trim();
+  wizData.id           = document.getElementById("wf-id").value.trim();
+  wizData.powerSensor  = document.getElementById("wf-power-sensor").value.trim() || null;
+  wizData.socSensor    = document.getElementById("wf-soc-sensor").value.trim() || null;
+  wizData.stateSensor  = document.getElementById("wf-state-sensor").value.trim() || null;
+}
+
+async function wizSave() {
+  var cat  = wizData.category || "wallbox";
+  var def  = CAT_DEFAULTS[cat] || {};
+  var isCtrl   = def.ctrl !== false;
+  var transport= isCtrl ? document.getElementById("wf-transport").value : "none";
+  var topic    = document.getElementById("wf-topic").value.trim();
+
   var payload = {
-    device_id:          document.getElementById("f-id").value.trim(),
-    name:               document.getElementById("f-name").value.trim(),
-    category:           document.getElementById("f-category").value,
-    is_controllable:    controllable,
-    control_mode:       document.getElementById("f-mode").value,
-    enabled:            true,
-    is_steuve_14a:      document.getElementById("f-14a").checked,
-    priority_rank:      Number(document.getElementById("f-priority").value),
-    min_power_w:        Number(document.getElementById("f-min").value),
-    max_power_w:        Number(document.getElementById("f-max").value),
-    nominal_power_w:    Number(document.getElementById("f-nominal").value),
-    power_sensor_entity_id: document.getElementById("f-power-sensor").value.trim() || null,
-    state_entity_id:    document.getElementById("f-state-sensor").value.trim() || null,
-    washdata_prefix:    document.getElementById("f-washdata").value.trim() || null,
-    transport:          transport
+    device_id:              wizData.id,
+    name:                   wizData.name,
+    category:               cat,
+    is_controllable:        isCtrl,
+    control_mode:           def.mode || "none",
+    enabled:                true,
+    is_steuve_14a:          document.getElementById("wf-14a").checked,
+    priority_rank:          Number(document.getElementById("wf-prio").value) || def.prio || 50,
+    min_power_w:            Number(document.getElementById("wf-min").value) || 0,
+    max_power_w:            Number(document.getElementById("wf-max").value) || 1000,
+    nominal_power_w:        Number(document.getElementById("wf-nom").value) || 1000,
+    power_sensor_entity_id: wizData.powerSensor,
+    state_entity_id:        wizData.stateSensor,
+    soc_sensor_entity_id:   wizData.socSensor || null,
+    washdata_prefix:        document.getElementById("wf-washdata").value.trim() || null,
+    source_integration:     "manual",
+    transport:              transport,
   };
-  if (controllable && transport === "mqtt")       payload.mqtt_command_topic = topic || null;
-  if (controllable && transport === "ha_service") {
+  if (isCtrl && transport === "mqtt")       payload.mqtt_command_topic = topic || null;
+  if (isCtrl && transport === "ha_service") {
     payload.ha_binding = { domain: "switch", entity_id: topic || "switch.unbekannt",
       service_on_or_set: "turn_on", service_off: "turn_off", value_field: "value" };
   }
+
+  var status = document.getElementById("wiz-save-status");
+  status.textContent = "Speichere…";
+  status.style.color = "var(--muted)";
   var resp = await fetch("api/devices", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(payload),
   });
-  document.getElementById("device-status").textContent = resp.ok ? "✓ Gerät gespeichert." : "Fehler: " + (await resp.text());
-  loadDevices();
+  if (resp.ok) {
+    status.textContent = "✓ Gerät gespeichert!";
+    status.style.color = "var(--ok)";
+    setTimeout(function() { wizClose(); loadDevices(); }, 900);
+  } else {
+    var msg = await resp.text();
+    status.textContent = "⚠ Fehler: " + msg;
+    status.style.color = "var(--warn)";
+  }
+}
+
+// Wizard next / back
+document.getElementById("wiz-next-btn").addEventListener("click", async function () {
+  if (wizStep === 1) {
+    if (!wizValidateStep1()) return;
+    wizGoTo(2);
+  } else if (wizStep === 2) {
+    if (!wizValidateStep2()) return;
+    wizCollectStep2();
+    wizGoTo(3);
+  } else if (wizStep === 3) {
+    await wizSave();
+  }
+});
+document.getElementById("wiz-back-btn").addEventListener("click", function () {
+  if (wizStep > 1) wizGoTo(wizStep - 1);
+});
+document.getElementById("wiz-open-btn").addEventListener("click", wizOpen);
+document.getElementById("wiz-close-btn").addEventListener("click", wizClose);
+document.getElementById("wiz-modal").addEventListener("click", function(e) {
+  if (e.target === this) wizClose();
+});
+
+// Category tile selection
+document.querySelectorAll(".cat-tile").forEach(function(tile) {
+  tile.addEventListener("click", function() {
+    document.querySelectorAll(".cat-tile").forEach(function(t) { t.classList.remove("selected"); });
+    tile.classList.add("selected");
+    wizData.category = tile.dataset.cat;
+    wizData._powerFilled = false;
+    var desc = tile.dataset.desc || "";
+    document.getElementById("wiz-cat-hint").textContent = "✓ " + tile.querySelector(".cat-name").textContent + " – " + desc;
+    document.getElementById("wiz-cat-hint").style.color = "var(--ok)";
+    // Auto-generate ID suggestion from name
+    var nameEl = document.getElementById("wf-name");
+    if (nameEl.value) {
+      document.getElementById("wf-id").value =
+        nameEl.value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    }
+  });
+});
+
+// Auto-generate ID while typing name in step 2
+document.getElementById("wf-name").addEventListener("input", function() {
+  var v = this.value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  document.getElementById("wf-id").value = v;
+  document.getElementById("wf-id-err").classList.remove("show");
+});
+document.getElementById("wf-id").addEventListener("input", function() {
+  var ok = /^[a-z0-9_-]*$/.test(this.value);
+  document.getElementById("wf-id-err").classList.toggle("show", !ok && this.value.length > 0);
+});
+
+document.getElementById("wf-transport").addEventListener("change", updateTransportLabel);
+
+document.getElementById("wiz-adv-toggle").addEventListener("click", function() {
+  var adv = document.getElementById("wiz-adv-fields");
+  adv.classList.toggle("open");
+  this.textContent = adv.classList.contains("open")
+    ? "▴ Erweiterte Einstellungen" : "▾ Erweiterte Einstellungen";
 });
 
 /* ═══════════════════════════════════════════════════

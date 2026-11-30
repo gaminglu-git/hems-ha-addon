@@ -209,6 +209,49 @@ class SqliteAuditStore:
         rows = await cursor.fetchall()
         return [dict(row) for row in rows]
 
+    async def list_decisions(
+        self,
+        *,
+        limit: int = 25,
+        offset: int = 0,
+        only_14a: bool = False,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Liefert paginierte Steuerungsentscheidungen (neueste zuerst) plus Gesamtanzahl."""
+        conn = self._require_conn()
+        where_clause = "WHERE dso_14a_active = 1" if only_14a else ""
+        count_cursor = await conn.execute(f"SELECT COUNT(*) FROM decisions {where_clause}")
+        count_row = await count_cursor.fetchone()
+        total = int(count_row[0]) if count_row is not None else 0
+
+        cursor = await conn.execute(
+            f"""
+            SELECT
+                decision_id, timestamp_utc, mode, dry_run, trigger_reason,
+                winning_priority, override_reason, emhass_status,
+                p_grid_before_w, p_pv_w, dso_14a_active, dso_14a_limit_w,
+                cmd_wallbox_w, cmd_battery_w, cmd_heatpump_sg_ready,
+                verified_at_utc, compliance_ok
+            FROM decisions
+            {where_clause}
+            ORDER BY timestamp_utc DESC
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        )
+        rows = await cursor.fetchall()
+        items = [
+            {
+                **dict(row),
+                "dry_run": bool(row["dry_run"]),
+                "dso_14a_active": bool(row["dso_14a_active"]),
+                "compliance_ok": (
+                    None if row["compliance_ok"] is None else bool(row["compliance_ok"])
+                ),
+            }
+            for row in rows
+        ]
+        return items, total
+
     async def replace_patterns(self, patterns: list[LearnedPattern]) -> None:
         """Atomarer Austausch aller gelernten Muster in einer Transaktion."""
         conn = self._require_conn()

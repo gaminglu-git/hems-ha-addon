@@ -8,13 +8,18 @@ damit relative fetches sowohl lokal als auch hinter
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
+import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict
+from starlette.background import BackgroundTask
 
 from hems.config import AppConfig, OperatingMode
 from hems.control.device_registry import ControllableDevice, DeviceRegistry
@@ -185,4 +190,62 @@ def create_app(
             report = await forecast_manager.refresh()
         return report
 
+    @app.get("/api/audit")
+    async def list_audit(
+        limit: int = Query(default=25, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
+        only_14a: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        items, total = await sqlite_store.list_decisions(
+            limit=limit, offset=offset, only_14a=only_14a
+        )
+        return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+    @app.get("/api/audit/export/jsonl")
+    async def export_audit_jsonl() -> FileResponse:
+        jsonl_path = config.data_dir / "logs" / "decision_trace.jsonl"
+        if not jsonl_path.exists():
+            return JSONResponse(  # type: ignore[return-value]
+                status_code=404,
+                content={"detail": "decision_trace.jsonl not found"},
+            )
+        return FileResponse(
+            jsonl_path,
+            media_type="application/x-ndjson",
+            filename="decision_trace.jsonl",
+        )
+
+    @app.get("/api/audit/export/db")
+    async def export_audit_db() -> FileResponse:
+        db_path = sqlite_store.db_path
+        if not db_path.exists():
+            return JSONResponse(  # type: ignore[return-value]
+                status_code=404,
+                content={"detail": "hems_audit.db not found"},
+            )
+        tmp_path = await asyncio.to_thread(_snapshot_sqlite_to_tmp, db_path)
+        return FileResponse(
+            tmp_path,
+            media_type="application/vnd.sqlite3",
+            filename="hems_audit.db",
+            background=BackgroundTask(_safe_unlink, tmp_path),
+        )
+
     return app
+
+
+def _snapshot_sqlite_to_tmp(src_path: Path) -> Path:
+    """Erstellt einen konsistenten WAL-Snapshot unter /tmp für den Download."""
+    fd, raw_name = tempfile.mkstemp(prefix="hems_audit_", suffix=".db", dir="/tmp")
+    os.close(fd)
+    dst_path = Path(raw_name)
+    with sqlite3.connect(src_path) as src_conn, sqlite3.connect(dst_path) as dst_conn:
+        src_conn.backup(dst_conn)
+    return dst_path
+
+
+def _safe_unlink(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("Failed to remove temporary audit export %s: %s", path, exc)

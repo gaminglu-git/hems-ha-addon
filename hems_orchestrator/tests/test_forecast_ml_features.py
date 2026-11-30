@@ -120,3 +120,27 @@ def test_lag_values_come_from_past() -> None:
     )[0]
     assert row["lag_48h"] == 52.0  # 100 - 48
     assert row["lag_168h"] == 0.0  # 100 - 168 < 0 -> nicht verfügbar
+
+
+def test_seasonal_and_holiday_features() -> None:
+    """Jahreszeit (doy_sin/cos) und bundeseinheitliche Feiertage (is_holiday) werden kodiert."""
+    summer = datetime(2026, 6, 21, 12, 0, tzinfo=UTC)
+    christmas = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
+    good_friday_2026 = datetime(2026, 4, 3, 12, 0, tzinfo=UTC)  # Karfreitag 2026 (Ostern 5.4.)
+    regular_day = datetime(2026, 4, 2, 12, 0, tzinfo=UTC)
+
+    rows = build_feature_rows(
+        history=[],
+        target_timestamps=[summer, christmas, good_friday_2026, regular_day],
+        horizon_hours=48,
+        device_class=ForecastDeviceClass.PV_GENERATION,
+        tz=TZ,
+    )
+    assert "doy_sin" in rows[0] and "doy_cos" in rows[0]
+    # Sommer vs. Winter haben entgegengesetzte doy_cos-Vorzeichen
+    assert rows[0]["doy_cos"] < 0.0
+    assert rows[1]["doy_cos"] > 0.0
+    assert rows[0]["is_holiday"] == 0.0
+    assert rows[1]["is_holiday"] == 1.0  # 1. Weihnachtstag
+    assert rows[2]["is_holiday"] == 1.0  # Karfreitag 2026
+    assert rows[3]["is_holiday"] == 0.0  # Gründonnerstag (kein Feiertag)

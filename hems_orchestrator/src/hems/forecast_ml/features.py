@@ -14,7 +14,8 @@ Strahlung; heat_pump: Temperatur; baseload/ev/battery: moderat).
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from hems.forecast_ml.config import ForecastDeviceClass
@@ -91,12 +92,16 @@ def build_feature_rows(
     rows: list[dict[str, float]] = []
     for ts in target_timestamps:
         local = ts.astimezone(tz)
+        yday = float(local.timetuple().tm_yday)
         row: dict[str, float] = {
             "hour_sin": _sin(local.hour + local.minute / 60.0, 24.0),
             "hour_cos": _cos(local.hour + local.minute / 60.0, 24.0),
             "dow_sin": _sin(float(local.weekday()), 7.0),
             "dow_cos": _cos(float(local.weekday()), 7.0),
+            "doy_sin": _sin(yday, 365.25),
+            "doy_cos": _cos(yday, 365.25),
             "is_weekend": 1.0 if local.weekday() >= 5 else 0.0,
+            "is_holiday": 1.0 if _is_de_holiday(local.date()) else 0.0,
         }
         # Horizontsichere Lags (kein lag_1h im 48h-Horizont).
         for lag in lags:
@@ -122,6 +127,44 @@ def _sin(value: float, period: float) -> float:
 
 def _cos(value: float, period: float) -> float:
     return math.cos(2.0 * math.pi * value / period)
+
+
+@lru_cache(maxsize=32)
+def _de_holidays_for_year(year: int) -> frozenset[date]:
+    """Berechnet bundeseinheitliche deutsche Feiertage (ohne externe Pakete)."""
+    # Anonymer gregorianischer Osteralgorithmus (Meeus/Jones/Butcher).
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    el = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * el) // 451
+    month = (h + el - 7 * m + 114) // 31
+    day = ((h + el - 7 * m + 114) % 31) + 1
+    easter = date(year, month, day)
+    return frozenset(
+        {
+            date(year, 1, 1),  # Neujahr
+            easter - timedelta(days=2),  # Karfreitag
+            easter + timedelta(days=1),  # Ostermontag
+            date(year, 5, 1),  # Tag der Arbeit
+            easter + timedelta(days=39),  # Christi Himmelfahrt
+            easter + timedelta(days=50),  # Pfingstmontag
+            date(year, 10, 3),  # Tag der Deutschen Einheit
+            date(year, 12, 25),  # 1. Weihnachtstag
+            date(year, 12, 26),  # 2. Weihnachtstag
+        }
+    )
+
+
+def _is_de_holiday(d: date) -> bool:
+    return d in _de_holidays_for_year(d.year)
 
 
 def feature_names(

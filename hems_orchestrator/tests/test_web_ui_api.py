@@ -315,3 +315,97 @@ def test_request_models_forbid_extra_fields() -> None:
 def test_controllable_device_model_still_strict() -> None:
     with pytest.raises(ValidationError):
         ControllableDevice.model_validate({"device_id": "x", "name": "X"})
+
+
+async def test_audit_log_pagination_filter_and_exports(env: _Env, tmp_path: Path) -> None:
+    import sqlite3
+
+    from hems.logging.jsonl_logger import JsonlLogger
+    from hems.models import (
+        ControlOutputs,
+        DecisionDerivation,
+        DecisionTraceRecord,
+        HeatpumpSGReadyMode,
+        ProposedSetpoints,
+        SystemInputs,
+        TriggerReason,
+    )
+
+    def _rec(idx: int, dso_14a: bool, prio: int) -> DecisionTraceRecord:
+        ts = f"2026-11-30T10:0{idx}:00.000Z"
+        return DecisionTraceRecord(
+            decision_id=f"2026-11-30T10:0{idx}:00Z_000{idx}",
+            timestamp_utc=ts,
+            mode=OperatingMode.C_GRID_SUPPORTIVE,
+            dry_run=not dso_14a,
+            trigger=TriggerReason.PERIODIC_1HZ,
+            inputs=SystemInputs(
+                p_grid_before_w=2000.0,
+                p_pv_w=500.0,
+                p_house_base_w=400.0,
+                soc_battery_pct=50.0,
+                soc_ev_pct=30.0,
+                ev_connected=True,
+                ev_departure_in_min=120.0,
+                t_buffer_c=48.0,
+                tariff_ct_kwh=30.0,
+                co2_intensity_g_kwh=400.0,
+                dso_14a_active=dso_14a,
+                dso_14a_limit_w=4200.0,
+                eeg_feedin_limit_pct=60.0,
+            ),
+            derivation=DecisionDerivation(
+                emhass_status="ok",
+                emhass_solve_ms=10,
+                runtimeparams_hash="abc",
+                emhass_proposed_setpoints_w=ProposedSetpoints(
+                    wallbox_w=1380.0, battery_w=500.0, heatpump_w=0.0
+                ),
+                cascade_evaluated_rules=["P1_ok"],
+                winning_priority=prio,
+                override_reason="14a" if dso_14a else None,
+            ),
+            outputs=ControlOutputs(
+                cmd_wallbox_w=1380.0 if not dso_14a else 0.0,
+                cmd_battery_w=500.0,
+                cmd_heatpump_sg_ready=HeatpumpSGReadyMode.NORMAL,
+                cmd_heatpump_w_est=0.0,
+            ),
+        )
+
+    r1 = _rec(1, dso_14a=False, prio=3)
+    r2 = _rec(2, dso_14a=True, prio=1)
+    r3 = _rec(3, dso_14a=False, prio=2)
+
+    jsonl = JsonlLogger.from_config(env.config)
+    for rec in (r1, r2, r3):
+        await env.store.insert_decision(rec)
+        await jsonl.append(rec)
+
+    # Paginated query (newest first)
+    page1 = (await env.client.get("/api/audit", params={"limit": 2, "offset": 0})).json()
+    assert page1["total"] == 3
+    assert [item["decision_id"] for item in page1["items"]] == [r3.decision_id, r2.decision_id]
+
+    page2 = (await env.client.get("/api/audit", params={"limit": 2, "offset": 2})).json()
+    assert [item["decision_id"] for item in page2["items"]] == [r1.decision_id]
+
+    # Filter only_14a
+    only_14a = (await env.client.get("/api/audit", params={"only_14a": True})).json()
+    assert only_14a["total"] == 1
+    assert only_14a["items"][0]["decision_id"] == r2.decision_id
+    assert only_14a["items"][0]["dso_14a_active"] is True
+
+    # Export JSONL
+    jsonl_resp = await env.client.get("/api/audit/export/jsonl")
+    assert jsonl_resp.status_code == 200
+    assert len(jsonl_resp.text.strip().splitlines()) == 3
+
+    # Export SQLite snapshot
+    db_resp = await env.client.get("/api/audit/export/db")
+    assert db_resp.status_code == 200
+    exported_db = tmp_path / "exported_audit.db"
+    exported_db.write_bytes(db_resp.content)
+    with sqlite3.connect(exported_db) as conn:
+        count = conn.execute("SELECT COUNT(*) FROM decisions").fetchone()[0]
+    assert count == 3
