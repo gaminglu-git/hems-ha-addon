@@ -120,14 +120,14 @@ def test_plant_model_ev_commute_discharge_and_hp_hysteresis() -> None:
     assert snap.inputs.ev_connected is False
     assert snap.inputs.soc_ev_pct < 80.0  # Fahrverbrauch wurde abgezogen
 
-    # Hysterese in NORMAL: bei 48.0 °C (zwischen 46.5 und 50.5) bleibt WP aus wenn _hp_heating=False
-    model.t_buffer_c = 48.0
+    # Hysterese in NORMAL: bei 46.5 °C (zwischen 44.8 und 48.5) bleibt WP aus wenn _hp_heating=False
+    model.t_buffer_c = 46.5
     model._hp_heating = False
     model.set_commands(heatpump_mode=HeatpumpSGReadyMode.NORMAL)
     snap2 = model.step(1.0)
     assert snap2.p_heatpump_w < 50.0
-    # Unter 46.5 °C schaltet WP ein und bleibt über 48.0 °C an
-    model.t_buffer_c = 46.0
+    # Unter 44.8 °C schaltet WP ein und bleibt über 46.5 °C an
+    model.t_buffer_c = 44.5
     snap3 = model.step(1.0)
     assert snap3.p_heatpump_w > 0.0
     assert model._hp_heating is True
@@ -145,7 +145,7 @@ def test_plant_model_holidays_vacation_and_anomalies() -> None:
         SimulatorOptions(scenario=SimScenario.VACATION),
         start_utc=datetime(2026, 6, 15, 19, 0, tzinfo=UTC),
     )
-    m_vac.t_buffer_c = 45.0  # Normalerweise an (<46.5), im Urlaub erst <43.5
+    m_vac.t_buffer_c = 43.0  # Normalerweise an (<44.8), im Urlaub erst <41.8
     m_vac._hp_heating = False
     snap_vac = m_vac.step(1.0)
     assert snap_vac.inputs.ev_connected is False

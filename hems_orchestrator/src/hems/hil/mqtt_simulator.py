@@ -154,7 +154,7 @@ class RealisticPlantModel:
         # Anfangszustände
         self.soc_battery_pct: float = 52.0
         self.soc_ev_pct: float = 35.0
-        self.t_buffer_c: float = 45.8
+        self.t_buffer_c: float = 44.8
         self.weather: WeatherPreset = options.weather
         self.scenario: SimScenario = options.scenario
         self.time_speed: float = options.time_speed
@@ -380,9 +380,9 @@ class RealisticPlantModel:
                 self._hp_heating = False
             target_hp = nom_hp * 0.75 if self._hp_heating else 0.0
         else:
-            if self.t_buffer_c < (46.5 + setback_k):
+            if self.t_buffer_c < (44.8 + setback_k):
                 self._hp_heating = True
-            elif self.t_buffer_c >= (50.5 + setback_k):
+            elif self.t_buffer_c >= (48.5 + setback_k):
                 self._hp_heating = False
             target_hp = nom_hp * 0.50 if self._hp_heating else 0.0
         alpha_hp = min(1.0, sim_dt_s / 4.0)

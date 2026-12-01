@@ -1559,7 +1559,9 @@ function updateEnergyFlow(inputs, outputs) {
   var house = Math.max(0, inputs.p_house_base_w || 0);
   var bat   = (outputs && outputs.cmd_battery_w !== undefined) ? outputs.cmd_battery_w : 0;
   var wb    = (outputs && outputs.cmd_wallbox_w !== undefined) ? outputs.cmd_wallbox_w : 0;
-  var hp    = (outputs && outputs.cmd_heatpump_w_est !== undefined) ? outputs.cmd_heatpump_w_est : 0;
+  var hpEst = (outputs && outputs.cmd_heatpump_w_est !== undefined) ? outputs.cmd_heatpump_w_est : 0;
+  var hpImplied = Math.max(0, grid + pv - house - wb - bat);
+  var hp    = hpEst > 10 ? hpEst : (hpImplied > 50 ? hpImplied : 0);
   var sg    = (outputs && outputs.cmd_heatpump_sg_ready) ? outputs.cmd_heatpump_sg_ready : null;
 
   // Node labels
@@ -1716,10 +1718,11 @@ async function loadDashboard() {
   // Aktor-Tiles
   var wb = out.cmd_wallbox_w;
   var tileWb = document.getElementById("tile-wb");
+  var wbBlocked = !!(inputs.dso_14a_active && wb === 0);
   document.getElementById("at-wb-v").textContent = fmtW(wb);
-  document.getElementById("at-wb-s").textContent = wb === 0
-    ? "GESPERRT" : (wb > 0 ? "Ladend" : "–");
-  tileWb.className = "actor-tile " + (wb === 0 ? "blocked" : (wb > 0 ? "active" : ""));
+  document.getElementById("at-wb-s").textContent = wbBlocked
+    ? "GESPERRT (§ 14a)" : (wb > 0 ? "Ladend" : (inputs.ev_connected ? "Bereit" : "Nicht angesteckt"));
+  tileWb.className = "actor-tile " + (wbBlocked ? "blocked" : (wb > 0 ? "active" : ""));
 
   var bat = out.cmd_battery_w;
   var soc = inputs.soc_battery_pct || 0;
