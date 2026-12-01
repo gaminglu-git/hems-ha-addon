@@ -515,6 +515,23 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 }
 .chip:hover { border-color: var(--muted); }
 .chip.selected { border-color: var(--accent); color: var(--accent); background: rgba(79,157,255,.08); }
+.bu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.bu-card {
+  background: var(--surface2); border: 1.5px solid var(--border); border-radius: var(--radius);
+  padding: 10px 12px; cursor: pointer; text-align: left; transition: all var(--transition);
+}
+.bu-card:hover { border-color: var(--muted); }
+.bu-card.active { border-color: var(--accent); background: rgba(79,157,255,.08); }
+.bu-card .bu-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; }
+.bu-card .bu-val { font-size: 16px; font-weight: 700; margin-top: 4px; }
+.bu-card .bu-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.ha-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: var(--radius); margin-bottom: 14px; font-size: 13px; font-weight: 600;
+  border: 1.5px solid var(--border); background: var(--surface2);
+}
+.ha-banner.ok  { border-color: var(--ok);   background: rgba(76,175,130,.08); color: var(--ok); }
+.ha-banner.err { border-color: var(--warn); background: rgba(255,107,107,.10); color: var(--warn); }
 #chart-wrap { width: 100%; overflow: hidden; }
 #chart { width: 100%; }
 #chart-meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -1047,6 +1064,16 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
   ───────────────────────────────────────── -->
   <section id="tab-forecasts" class="tab">
 
+    <!-- Bottom-Up Lastaufbau -->
+    <div class="panel" id="bu-panel">
+      <div class="panel-header">
+        <h2>Bottom-Up Lastaufbau (24h-Prognose)</h2>
+        <span class="badge info" id="bu-total-kwh">– kWh</span>
+      </div>
+      <div class="bu-grid" id="bu-grid"></div>
+      <div class="bal-bar" id="bu-bar" style="height:18px"></div>
+    </div>
+
     <!-- Lastprofil -->
     <div class="panel">
       <div class="panel-header"><h2>24h-Lastprofil</h2></div>
@@ -1107,6 +1134,11 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
   ───────────────────────────────────────── -->
   <section id="tab-devices" class="tab">
 
+    <!-- HA-Verbindungsstatus -->
+    <div id="ha-conn-banner" class="ha-banner">
+      <span>Prüfe Home-Assistant-Verbindung…</span>
+    </div>
+
     <!-- Konfigurierte Geräte -->
     <div class="panel">
       <div class="panel-header">
@@ -1134,15 +1166,20 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       <div id="washdata-banner" class="muted" style="font-size:13px">Keine WashData-Geräte erkannt.</div>
     </div>
 
-    <!-- HA-Sensor-Erkennung (1-Klick-Import) -->
+    <!-- HA-Klassen-Explorer (1-Klick-Import) -->
     <div class="panel">
       <div class="panel-header">
-        <h2>Erkannte HA-Leistungs- &amp; Energiesensoren</h2>
+        <h2>Home-Assistant-Geräte &amp; Verbraucherklassen</h2>
         <span class="badge" id="ha-disc-count">0</span>
       </div>
-      <p class="muted" style="font-size:12px;margin-bottom:10px">
-        Noch nicht verknüpfte Home-Assistant-Sensoren können mit 1 Klick in den Geräte-Wizard übernommen werden.
-      </p>
+      <div class="chip-row" id="ha-class-tabs" style="margin-bottom:10px">
+        <button type="button" class="chip selected" data-haclass="all">Alle</button>
+        <button type="button" class="chip" data-haclass="light">💡 Licht</button>
+        <button type="button" class="chip" data-haclass="switch">🔌 Switches</button>
+        <button type="button" class="chip" data-haclass="climate">🌡 Thermostate</button>
+        <button type="button" class="chip" data-haclass="washdata">🧺 WashData</button>
+        <button type="button" class="chip" data-haclass="sensor">⚡ Sensoren</button>
+      </div>
       <div class="device-cards" id="ha-discovered-sensors"></div>
     </div>
 
@@ -1952,15 +1989,99 @@ function renderChart(values, meta, title) {
     values.length + " Slots (15 min) · Spitze " + maxVal.toFixed(0) + " W · Jetzt = grün markiert";
 }
 
+var selectedBuClass = "all";
+
+var BU_CLASSES = [
+  { id: "steuve",   label: "SteuVE",      icon: "⚡", color: "var(--accent)" },
+  { id: "washdata", label: "WashData",    icon: "🧺", color: "#a855f7" },
+  { id: "light",    label: "Licht",       icon: "💡", color: "var(--accent2)" },
+  { id: "switch",   label: "Switches",    icon: "🔌", color: "#38bdf8" },
+  { id: "climate",  label: "Thermostate", icon: "🌡", color: "var(--warn)" },
+  { id: "baseload", label: "Grundlast",   icon: "🏠", color: "#6b768c" },
+];
+
+function classifyConsumer(c) {
+  var cat = (c.category || "").toLowerCase();
+  var src = (c.source_integration || "").toLowerCase();
+  if (cat === "wallbox" || cat === "battery" || cat === "heatpump") return "steuve";
+  if (src === "washdata" || cat === "appliance_cycle") return "washdata";
+  if (cat === "light") return "light";
+  if (cat === "climate") return "climate";
+  if (cat === "switch" || cat === "deferrable_load") return "switch";
+  return "baseload";
+}
+
+function renderBottomUpBreakdown(report) {
+  var consumers = report.consumers || [];
+  var sums = {};
+  var counts = {};
+  BU_CLASSES.forEach(function (cls) { sums[cls.id] = 0; counts[cls.id] = 0; });
+  var totalKwh = 0;
+  consumers.forEach(function (c) {
+    var k = classifyConsumer(c);
+    var kwh = c.total_predicted_kwh_24h || 0;
+    sums[k] = (sums[k] || 0) + kwh;
+    counts[k] = (counts[k] || 0) + 1;
+    totalKwh += kwh;
+  });
+
+  document.getElementById("bu-total-kwh").textContent = totalKwh.toFixed(2) + " kWh / 24h";
+  var grid = document.getElementById("bu-grid");
+  grid.innerHTML = "";
+
+  var allBtn = document.createElement("button");
+  allBtn.type = "button";
+  allBtn.className = "bu-card" + (selectedBuClass === "all" ? " active" : "");
+  allBtn.innerHTML =
+    '<div class="bu-top"><span>📊 Alle Klassen</span><span>100 %</span></div>' +
+    '<div class="bu-val">' + totalKwh.toFixed(2) + ' kWh</div>' +
+    '<div class="bu-sub">' + consumers.length + ' Verbraucher</div>';
+  allBtn.addEventListener("click", function () { selectedBuClass = "all"; loadForecasts(); });
+  grid.appendChild(allBtn);
+
+  var bar = document.getElementById("bu-bar");
+  bar.innerHTML = "";
+  BU_CLASSES.forEach(function (cls) {
+    var kwh = sums[cls.id] || 0;
+    var pct = totalKwh > 0 ? (kwh / totalKwh) * 100 : 0;
+    var card = document.createElement("button");
+    card.type = "button";
+    card.className = "bu-card" + (selectedBuClass === cls.id ? " active" : "");
+    card.innerHTML =
+      '<div class="bu-top"><span>' + cls.icon + " " + cls.label + "</span><span>" + pct.toFixed(0) + " %</span></div>" +
+      '<div class="bu-val">' + kwh.toFixed(2) + ' kWh</div>' +
+      '<div class="bu-sub">' + (counts[cls.id] || 0) + ' Gerät(e)</div>';
+    card.addEventListener("click", function () {
+      selectedBuClass = (selectedBuClass === cls.id) ? "all" : cls.id;
+      loadForecasts();
+    });
+    grid.appendChild(card);
+
+    if (pct >= 1) {
+      var seg = document.createElement("div");
+      seg.className = "bal-seg";
+      seg.style.width = pct.toFixed(1) + "%";
+      seg.style.background = cls.color;
+      seg.title = cls.label + ": " + kwh.toFixed(2) + " kWh (" + pct.toFixed(0) + " %)";
+      if (pct >= 10) seg.textContent = cls.icon + " " + Math.round(pct) + "%";
+      bar.appendChild(seg);
+    }
+  });
+}
+
 async function loadForecasts() {
   var report = currentReport || await (await fetch("api/forecasts")).json();
   currentReport = report;
+  renderBottomUpBreakdown(report);
   var chips = document.getElementById("consumer-chips");
   chips.innerHTML = "";
+  var filteredConsumers = (report.consumers || []).filter(function (c) {
+    return selectedBuClass === "all" || classifyConsumer(c) === selectedBuClass;
+  });
   var options = [
     { id: "__total",         name: "Gesamthaus",          badge: "Aggregat" },
     { id: "__uncontrollable",name: "Nicht-steuerb. Grundlast", badge: "Aggregat" }
-  ].concat((report.consumers || []).map(function (c) {
+  ].concat(filteredConsumers.map(function (c) {
     return { id: c.consumer_id, name: c.name,
       badge: c.active_status_label || (c.is_controllable ? "Steuerbar" : "Überwacht") };
   }));
@@ -2129,9 +2250,28 @@ async function loadDevices() {
     ? "Erkannt: " + wash.map(function (w) { return w.friendly_name; }).join(", ")
     : "Keine WashData-Geräte erkannt.";
 
-  // HA entity datalist & 1-click discovery
+  // HA connection status + entity datalist + class explorer
+  try {
+    var st = await (await fetch("api/ha/status")).json();
+    var banner = document.getElementById("ha-conn-banner");
+    if (st.connected && st.auth_ok) {
+      var dc = st.domain_counts || {};
+      banner.className = "ha-banner ok";
+      banner.innerHTML = "<span>✓ Home Assistant verbunden (" + st.token_source + ") · " +
+        st.entity_count + " Entitäten</span><span class='muted' style='font-size:12px'>" +
+        (dc.light || 0) + " Licht · " + (dc.switch || 0) + " Switches · " +
+        (dc.climate || 0) + " Thermostate · " + (dc.sensor || 0) + " Sensoren</span>";
+    } else {
+      banner.className = "ha-banner err";
+      banner.innerHTML = "<span>⚠ Home-Assistant-API nicht erreichbar (" +
+        (st.last_error || "Kein Token") + ")</span>" +
+        "<span style='font-size:12px'>Bitte ha_token in der Add-on-Konfiguration prüfen/leeren.</span>";
+    }
+  } catch (_) {}
+
   var entities = await (await fetch("api/ha/entities")).json();
   wizHaEntities = entities;  // cache for wizard
+  wizLastDevices = devices;
   var dl = document.getElementById("ha-entities");
   dl.innerHTML = "";
   entities.forEach(function (e) {
@@ -2144,12 +2284,37 @@ async function loadDevices() {
   renderDiscoveredHaSensors(entities, devices);
 }
 
+var selectedHaClass = "all";
+var wizLastDevices = [];
+
+document.querySelectorAll("#ha-class-tabs button").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("#ha-class-tabs button").forEach(function (b) { b.classList.remove("selected"); });
+    btn.classList.add("selected");
+    selectedHaClass = btn.dataset.haclass;
+    renderDiscoveredHaSensors(wizHaEntities, wizLastDevices);
+  });
+});
+
+function guessHaExplorerClass(e) {
+  var eid = (e.entity_id || "").toLowerCase();
+  if (eid.endsWith("_state") || eid.endsWith("_running")) return "washdata";
+  if (e.domain === "light") return "light";
+  if (e.domain === "switch") return "switch";
+  if (e.domain === "climate") return "climate";
+  var dc = (e.device_class || "").toLowerCase();
+  var unit = (e.unit_of_measurement || "").toLowerCase();
+  if (dc === "power" || dc === "energy" || unit === "w" || unit === "kw" || unit === "kwh") return "sensor";
+  return null;
+}
+
 function guessCategoryFromEntity(e) {
   var text = ((e.entity_id || "") + " " + (e.friendly_name || "")).toLowerCase();
   if (text.indexOf("wallbox") >= 0 || text.indexOf("ev_") >= 0) return "wallbox";
   if (text.indexOf("batter") >= 0 || text.indexOf("speicher") >= 0) return "battery";
-  if (text.indexOf("heatpump") >= 0 || text.indexOf("waermepumpe") >= 0 || text.indexOf("warmepumpe") >= 0) return "heatpump";
-  if (text.indexOf("wasch") >= 0 || text.indexOf("spuel") >= 0 || text.indexOf("trockner") >= 0) return "deferrable_load";
+  if (e.domain === "climate" || text.indexOf("heatpump") >= 0 || text.indexOf("waermepumpe") >= 0 || text.indexOf("warmepumpe") >= 0) return "heatpump";
+  if (text.indexOf("wasch") >= 0 || text.indexOf("spuel") >= 0 || text.indexOf("trockner") >= 0 || e.entity_id.endsWith("_state")) return "appliance_cycle";
+  if (e.domain === "switch") return "deferrable_load";
   return "monitored_load";
 }
 
@@ -2160,27 +2325,30 @@ function renderDiscoveredHaSensors(entities, devices) {
     if (d.soc_sensor_entity_id) configured[d.soc_sensor_entity_id] = true;
     if (d.state_entity_id) configured[d.state_entity_id] = true;
   });
+  var classIcons = { light: "💡", switch: "🔌", climate: "🌡", washdata: "🧺", sensor: "⚡" };
   var candidates = entities.filter(function (e) {
     if (configured[e.entity_id]) return false;
-    var dc = (e.device_class || "").toLowerCase();
-    var unit = (e.unit_of_measurement || "").toLowerCase();
-    return dc === "power" || unit === "w" || unit === "kw";
+    if (e.entity_id.indexOf("hems_") === 0 && e.entity_id.indexOf("hems_anlagensimulator") < 0) return false;
+    var hcls = guessHaExplorerClass(e);
+    if (!hcls) return false;
+    return selectedHaClass === "all" || hcls === selectedHaClass;
   });
   document.getElementById("ha-disc-count").textContent = String(candidates.length);
   var box = document.getElementById("ha-discovered-sensors");
   box.innerHTML = "";
   if (!candidates.length) {
-    box.innerHTML = '<div class="muted" style="font-size:12px">Keine weiteren unkonfigurierten Leistungssensoren gefunden.</div>';
+    box.innerHTML = '<div class="muted" style="font-size:12px">Keine unkonfigurierten HA-Geräte in dieser Klasse gefunden.</div>';
     return;
   }
-  candidates.slice(0, 12).forEach(function (e) {
-    var cat = guessCategoryFromEntity(e);
+  candidates.slice(0, 16).forEach(function (e) {
+    var hcls = guessHaExplorerClass(e) || "sensor";
+    var cat  = guessCategoryFromEntity(e);
     var row = document.createElement("div");
     row.className = "device-card monitored";
     row.innerHTML =
       '<div class="dc-info">' +
-        '<div class="dc-name">' + (CAT_ICON[cat] || "📡") + " " + (e.friendly_name || e.entity_id) + "</div>" +
-        '<div class="dc-id muted">' + e.entity_id + " · aktuell: <strong>" + e.state +
+        '<div class="dc-name">' + (classIcons[hcls] || "📡") + " " + (e.friendly_name || e.entity_id) + "</div>" +
+        '<div class="dc-id muted">' + e.entity_id + ' · <span class="badge">' + hcls + "</span> · aktuell: <strong>" + e.state +
         (e.unit_of_measurement ? " " + e.unit_of_measurement : "") + "</strong></div>" +
       "</div>" +
       '<div class="dc-actions"></div>';
@@ -2452,8 +2620,13 @@ function wizOpenFromSensor(entity, cat) {
   var cleanName = entity.friendly_name || entity.entity_id;
   document.getElementById("wf-name").value = cleanName;
   document.getElementById("wf-id").value = slugifyId(cleanName);
-  document.getElementById("wf-power-sensor").value = entity.entity_id;
-  updateLiveSensorPreview("wf-power-sensor", "wf-power-live");
+  if (entity.domain === "light" || entity.domain === "switch" || entity.domain === "climate" || entity.entity_id.endsWith("_state")) {
+    document.getElementById("wf-state-sensor").value = entity.entity_id;
+    updateLiveSensorPreview("wf-state-sensor", "wf-state-live");
+  } else {
+    document.getElementById("wf-power-sensor").value = entity.entity_id;
+    updateLiveSensorPreview("wf-power-sensor", "wf-power-live");
+  }
   wizGoTo(2);
   document.getElementById("wiz-modal").classList.add("open");
 }

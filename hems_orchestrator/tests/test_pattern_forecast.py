@@ -458,3 +458,54 @@ def test_learned_pattern_model_rejects_invalid_confidence() -> None:
             estimated_power_w=15.0,
             updated_at_utc="2024-01-15T00:00:00.000Z",
         )
+
+
+def test_climate_thermostats_included_in_pattern_learning_and_forecast() -> None:
+    from hems.forecast.pattern_learner import analyze_entities
+
+    states = [
+        HaEntityState(
+            entity_id="climate.wohnzimmer",
+            state="heat",
+            last_changed="2024-01-01T10:00:00.000Z",
+            friendly_name="Thermostat Wohnzimmer",
+            domain="climate",
+        ),
+        HaEntityState(
+            entity_id="switch.hems_sim_14a",
+            state="off",
+            last_changed="2024-01-01T10:00:00.000Z",
+            friendly_name="Sim 14a",
+            domain="switch",
+        ),
+    ]
+    selected = analyze_entities(states)
+    assert "climate.wohnzimmer" in selected
+    assert "switch.hems_sim_14a" not in selected
+
+    history_pts = []
+    for day in range(2, 9):
+        d = date(2024, 1, day)
+        if d.weekday() < 5:
+            history_pts.append(_point("heat", _local(d, 7, 0)))
+            history_pts.append(_point("off", _local(d, 9, 0)))
+
+    tz = ZoneInfo("Europe/Berlin")
+    patterns = learn_patterns(
+        {"climate.wohnzimmer": history_pts},
+        {"climate.wohnzimmer": ("Thermostat Wohnzimmer", "climate")},
+        start_local=datetime(2024, 1, 1, 0, 0, tzinfo=tz),
+        end_local=datetime(2024, 1, 9, 0, 0, tzinfo=tz),
+        tz=tz,
+    )
+    assert len(patterns) == 1
+    assert patterns[0].domain == "climate"
+    assert patterns[0].estimated_power_w == 800.0
+
+    report = ApplianceForecaster(AppConfig()).build_forecast(
+        [], [], patterns, datetime(2024, 1, 10, 6, 0, tzinfo=UTC)
+    )
+    assert any(
+        c.consumer_id == "climate.wohnzimmer" and c.category == "climate"
+        for c in report.consumers
+    )

@@ -268,7 +268,11 @@ class ApplianceForecaster:
                 ConsumerForecast(
                     consumer_id=pattern.entity_id,
                     name=pattern.friendly_name,
-                    category="light" if pattern.domain == "light" else "switch",
+                    category=(
+                        "light"
+                        if pattern.domain == "light"
+                        else ("climate" if pattern.domain == "climate" else "switch")
+                    ),
                     is_controllable=False,
                     source_integration="ha_pattern",
                     total_predicted_kwh_24h=sum(slot.expected_power_w for slot in slots)

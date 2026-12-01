@@ -470,3 +470,43 @@ async def test_ml_status_and_export_endpoints(env: _Env) -> None:
         exp = await client.get("/api/ml/export")
         assert exp.status_code == 200
         assert exp.json()["results"][0]["entity_id"] == "sensor.pv"
+
+
+async def test_ha_status_endpoint_and_401_fallback(
+    env: _Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+    import respx
+
+    # FakeHaClient fallback
+    st = (await env.client.get("/api/ha/status")).json()
+    assert st["connected"] is True
+    assert st["domain_counts"]["light"] == 1
+
+    # Real HaCoreClient: ha_token returns 401 -> falls back to SUPERVISOR_TOKEN
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "valid-sup-token")
+    cfg = env.config.model_copy(update={"ha_token": "stale-token"})
+    real_client = HaCoreClient(cfg)
+    with respx.mock(base_url=cfg.ha_api_url) as mock:
+        route = mock.get("/states").mock(
+            side_effect=[
+                httpx.Response(401),
+                httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "entity_id": "climate.bad",
+                            "state": "heat",
+                            "last_changed": "2026-12-01T10:00:00Z",
+                            "attributes": {"friendly_name": "Bad"},
+                        }
+                    ],
+                ),
+            ]
+        )
+        conn_st = await real_client.get_connection_status()
+        assert route.call_count == 2
+        assert conn_st.connected is True
+        assert conn_st.auth_ok is True
+        assert conn_st.token_source == "supervisor"
+        assert conn_st.domain_counts == {"climate": 1}

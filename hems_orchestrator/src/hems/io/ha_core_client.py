@@ -76,13 +76,39 @@ def _entity_state_from_raw(raw: Any) -> HaEntityState:
     )
 
 
+class HaConnectionStatus(BaseModel):
+    """Diagnose-Status der Home-Assistant-Core-API-Verbindung."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    connected: bool
+    auth_ok: bool
+    token_source: str
+    entity_count: int
+    domain_counts: dict[str, int]
+    last_error: str | None = None
+
+
 class HaCoreClient:
     """Nicht-blockierender Client für HA ``/states``, ``/history`` und ``/services``."""
 
     def __init__(self, config: AppConfig) -> None:
         self._base_url = config.ha_api_url
-        self._token = config.ha_token or os.environ.get("SUPERVISOR_TOKEN", "")
+        ha_tok = (config.ha_token or "").strip()
+        sup_tok = os.environ.get("SUPERVISOR_TOKEN", "").strip()
+        self._supervisor_token = sup_tok
+        if ha_tok:
+            self._token = ha_tok
+            self._token_source = "ha_token"
+        elif sup_tok:
+            self._token = sup_tok
+            self._token_source = "supervisor"
+        else:
+            self._token = ""
+            self._token_source = "none"
         self._warned_no_token = False
+        self._last_error: str | None = None
+        self._auth_ok: bool = bool(self._token)
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -104,16 +130,35 @@ class HaCoreClient:
     async def get_states(self) -> list[HaEntityState]:
         """GET /states – liefert alle Entitäten inklusive ``attributes``."""
         if self._missing_token():
+            self._auth_ok = False
+            self._last_error = "Kein HA-Token konfiguriert"
             return []
         try:
             async with httpx.AsyncClient(base_url=self._base_url, timeout=10.0) as client:
                 response = await client.get("/states", headers=self._headers())
+                if (
+                    response.status_code == 401
+                    and self._token_source == "ha_token"
+                    and self._supervisor_token
+                ):
+                    logger.warning(
+                        "Configured ha_token returned HTTP 401; falling back to SUPERVISOR_TOKEN"
+                    )
+                    self._token = self._supervisor_token
+                    self._token_source = "supervisor"
+                    response = await client.get("/states", headers=self._headers())
         except httpx.HTTPError as exc:
+            self._auth_ok = False
+            self._last_error = str(exc)
             logger.error("HA /states request failed: %s", exc)
             return []
         if response.status_code != 200:
+            self._auth_ok = response.status_code != 401
+            self._last_error = f"HTTP {response.status_code}"
             logger.error("HA /states returned HTTP %s", response.status_code)
             return []
+        self._auth_ok = True
+        self._last_error = None
         try:
             payload = response.json()
         except ValueError as exc:
@@ -129,6 +174,21 @@ class HaCoreClient:
             except (ValueError, TypeError, KeyError) as exc:
                 logger.warning("Skipping invalid HA state entry: %s", exc)
         return states
+
+    async def get_connection_status(self) -> HaConnectionStatus:
+        """Prüft die HA-Verbindung und zählt Entitäten nach Domäne."""
+        states = await self.get_states()
+        counts: dict[str, int] = {}
+        for s in states:
+            counts[s.domain] = counts.get(s.domain, 0) + 1
+        return HaConnectionStatus(
+            connected=self._last_error is None and not self._missing_token(),
+            auth_ok=self._auth_ok and not self._missing_token(),
+            token_source=self._token_source,
+            entity_count=len(states),
+            domain_counts=counts,
+            last_error=self._last_error,
+        )
 
     async def get_history(
         self,

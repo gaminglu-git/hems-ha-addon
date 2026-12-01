@@ -18,7 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from hems.io.ha_core_client import HaEntityState, HaHistoryPoint
 from hems.logging.verification import format_utc_ms
 
-_ACTIVE_STATES = frozenset({"on", "running", "starting", "ending"})
+_ACTIVE_STATES = frozenset(
+    {"on", "running", "starting", "ending", "heat", "cool", "heat_cool", "auto", "drying"}
+)
 _MINUTE_WINDOW = 30
 _SUPPRESSION_DISTANCE_MIN = 60
 _CANDIDATE_STEP_MIN = 5
@@ -83,13 +85,14 @@ def _to_local(timestamp: str, tz: ZoneInfo) -> datetime | None:
 def analyze_entities(
     states: list[HaEntityState], extra_entity_ids: list[str] | None = None
 ) -> list[str]:
-    """Wählt light/switch (ohne hems_*), WashData-Sensoren und Extra-Entitäten."""
+    """Wählt light/switch/climate (ohne hems_*), WashData-Sensoren und Extra-Entitäten."""
     selected: list[str] = []
     for state in states:
         entity_id = state.entity_id
-        if entity_id.startswith("hems_"):
+        object_id = entity_id.split(".", 1)[-1]
+        if object_id.startswith(("hems_", "hems_sim_", "hems_anlagensimulator_")):
             continue
-        if state.domain in {"light", "switch"}:
+        if state.domain in {"light", "switch", "climate"}:
             selected.append(entity_id)
         elif entity_id.endswith("_running") or entity_id.endswith("_state"):
             if entity_id.startswith(("binary_sensor.", "sensor.")):
@@ -159,6 +162,8 @@ def _estimate_power(
         return 15.0
     if domain == "switch":
         return 100.0
+    if domain == "climate":
+        return 800.0
     if entity_id.endswith("_state") or entity_id.endswith("_running"):
         return 800.0
     return 50.0

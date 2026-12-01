@@ -158,6 +158,24 @@ def create_app(
             )
         return {"status": "ok"}
 
+    @app.get("/api/ha/status")
+    async def ha_status() -> dict[str, Any]:
+        if hasattr(ha_client, "get_connection_status"):
+            status = await ha_client.get_connection_status()
+            return status.model_dump(mode="json")
+        states = await ha_client.get_states()
+        counts: dict[str, int] = {}
+        for s in states:
+            counts[s.domain] = counts.get(s.domain, 0) + 1
+        return {
+            "connected": True,
+            "auth_ok": True,
+            "token_source": "ha_token",
+            "entity_count": len(states),
+            "domain_counts": counts,
+            "last_error": None,
+        }
+
     @app.get("/api/ha/entities")
     async def ha_entities(domain: str | None = None) -> list[dict[str, Any]]:
         states = await ha_client.get_states()
