@@ -68,7 +68,7 @@ async def async_main() -> None:
         forecast_manager=forecast_manager,
         market_client=market_client,
     )
-    forecast_ml = ForecastMLManager(config)
+    forecast_ml = ForecastMLManager(config, ha_client=ha_client)
     app = create_app(
         config,
         scheduler,

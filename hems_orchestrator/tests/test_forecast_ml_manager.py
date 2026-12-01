@@ -159,3 +159,23 @@ async def test_forecast_loop_handles_cancelled_error(tmp_path: Path) -> None:
     except asyncio.CancelledError:
         pass  # korrekt behandelt
     assert task.cancelled()
+
+
+def test_infer_series_kind_uses_ha_unit_and_suffix() -> None:
+    from hems.forecast_ml.config import ForecastDeviceClass
+    from hems.forecast_ml.manager import infer_series_kind
+
+    # kWh-Zähler für Wärmepumpe/Wallbox muss ENERGY liefern (nicht POWER)
+    assert infer_series_kind(
+        "sensor.sim_warmepumpe_energie", ForecastDeviceClass.HEAT_PUMP, "kWh"
+    ) == (SeriesKind.ENERGY, "kWh")
+    assert infer_series_kind(
+        "sensor.sim_wallbox_energie", ForecastDeviceClass.EV_CHARGER, None
+    ) == (SeriesKind.ENERGY, "kWh")
+    # Watt-Sensor für Batterie liefert POWER
+    assert infer_series_kind(
+        "sensor.sim_batterie_leistung", ForecastDeviceClass.BATTERY, "W"
+    ) == (SeriesKind.POWER, "W")
+    assert infer_series_kind(
+        "sensor.pv_wh", ForecastDeviceClass.PV_GENERATION, "Wh"
+    ) == (SeriesKind.ENERGY, "Wh")

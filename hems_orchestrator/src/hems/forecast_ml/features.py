@@ -117,6 +117,12 @@ def build_feature_rows(
             if channel in relevant_weather:
                 raw = getattr(wp, channel) if wp is not None else None
                 row[channel] = float(raw) if raw is not None else 0.0
+        if device_class is ForecastDeviceClass.PV_GENERATION:
+            row["solar_elevation"] = _solar_elevation_proxy(local)
+        if device_class in (ForecastDeviceClass.HEAT_PUMP, ForecastDeviceClass.BASELOAD):
+            temp = row.get("temperature_c")
+            has_temp = wp is not None and wp.temperature_c is not None and temp is not None
+            row["heating_degree"] = max(0.0, 16.0 - temp) if has_temp else 0.0
         rows.append(row)
     return rows
 
@@ -127,6 +133,21 @@ def _sin(value: float, period: float) -> float:
 
 def _cos(value: float, period: float) -> float:
     return math.cos(2.0 * math.pi * value / period)
+
+
+def _solar_elevation_proxy(local_dt: datetime) -> float:
+    """Deterministische Sonnenstands-Approximation [0..1] für Mitteleuropa (~50°N)."""
+    doy = local_dt.timetuple().tm_yday
+    lat_rad = math.radians(50.0)
+    decl_rad = math.radians(23.44) * math.sin(2.0 * math.pi * (doy - 81) / 365.25)
+    hour_f = local_dt.hour + local_dt.minute / 60.0
+    solar_noon = 13.0 if local_dt.dst() else 12.2
+    hour_angle = math.radians(15.0 * (hour_f - solar_noon))
+    sin_alt = (
+        math.sin(lat_rad) * math.sin(decl_rad)
+        + math.cos(lat_rad) * math.cos(decl_rad) * math.cos(hour_angle)
+    )
+    return max(0.0, sin_alt)
 
 
 @lru_cache(maxsize=32)

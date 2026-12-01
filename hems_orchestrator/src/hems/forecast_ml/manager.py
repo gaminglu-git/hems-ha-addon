@@ -23,7 +23,7 @@ import aiomqtt
 
 from hems.config import AppConfig
 from hems.forecast_ml.aggregator import AggregationReport, aggregate
-from hems.forecast_ml.config import ForecastMlConfig
+from hems.forecast_ml.config import ForecastDeviceClass, ForecastMlConfig
 from hems.forecast_ml.data_loader import (
     DataLoader,
     HaWebSocketClient,
@@ -33,8 +33,31 @@ from hems.forecast_ml.data_loader import (
 from hems.forecast_ml.modeling import ForecastResult, QuantileModeler
 from hems.forecast_ml.preprocessing import energy_to_power
 from hems.forecast_ml.publisher import ForecastPublisher
+from hems.io.ha_core_client import HaCoreClient
 
 logger = logging.getLogger(__name__)
+
+_ENERGY_UNITS = frozenset({"Wh", "kWh", "MWh"})
+_POWER_UNITS = frozenset({"W", "kW", "MW"})
+
+
+def infer_series_kind(
+    entity_id: str,
+    device_class: ForecastDeviceClass,
+    unit_of_measurement: str | None = None,
+) -> tuple[SeriesKind, str]:
+    """Bestimmt SeriesKind + Energie-Einheit anhand HA-Unit, Suffix oder Geräteklasse."""
+    unit = (unit_of_measurement or "").strip()
+    if unit in _ENERGY_UNITS:
+        return SeriesKind.ENERGY, unit
+    if unit in _POWER_UNITS:
+        return SeriesKind.POWER, unit
+    lower_id = entity_id.lower()
+    if lower_id.endswith(("_energy", "_energie")):
+        return SeriesKind.ENERGY, "kWh"
+    if device_class.value in {"baseload", "pv_generation"}:
+        return SeriesKind.ENERGY, "kWh"
+    return SeriesKind.POWER, "W"
 
 
 class ForecastMLManager:
@@ -45,11 +68,13 @@ class ForecastMLManager:
         config: AppConfig,
         mqtt_client: aiomqtt.Client | None = None,
         ws_client: HaWebSocketClient | None = None,
+        ha_client: HaCoreClient | None = None,
     ) -> None:
         self._config = config
         self._fc: ForecastMlConfig | None = config.forecast_ml
         self._enabled: bool = self._fc is not None and self._fc.enabled
         self._mqtt = mqtt_client
+        self._ha_client = ha_client
         self._tz = ZoneInfo(config.timezone)
         self._ws_client = ws_client or (
             HaWebSocketClient(config) if self._enabled else None
@@ -86,7 +111,7 @@ class ForecastMLManager:
         ]
 
     async def _load_history(
-        self, entity_id: str, kind: SeriesKind
+        self, entity_id: str, kind: SeriesKind, energy_unit: str = "kWh"
     ) -> list:
         """Lädt und normalisiert die Historie einer Entität (FA-01/03)."""
         assert self._fc is not None and self._loader is not None
@@ -100,9 +125,9 @@ class ForecastMLManager:
         if not series.points:
             return []
         if kind is SeriesKind.ENERGY:
-            # total_increasing: Zählerstände -> Leistung (kWh aus HA-Statistik).
+            # total_increasing: Zählerstände -> Leistung (kWh/Wh aus HA-Statistik).
             return await asyncio.to_thread(
-                energy_to_power, series.points, input_unit="kWh"
+                energy_to_power, series.points, input_unit=energy_unit
             )
         return series.points
 
@@ -122,15 +147,26 @@ class ForecastMLManager:
         future = self._future_timestamps()
         weather = await self._load_weather(future[0], future[-1])
         now = datetime.now(UTC)
+        unit_by_entity: dict[str, str] = {}
+        if self._ha_client is not None:
+            try:
+                states = await self._ha_client.get_states()
+                unit_by_entity = {
+                    s.entity_id: s.unit_of_measurement
+                    for s in states
+                    if s.unit_of_measurement
+                }
+            except Exception as exc:  # noqa: BLE001 - Fallback auf Namens-/Klassen-Heuristik
+                logger.warning("Could not fetch HA units for forecast_ml: %s", exc)
 
         for entity in self._fc.enabled_entities():
             try:
-                kind = (
-                    SeriesKind.ENERGY
-                    if entity.device_class.value in {"baseload", "pv_generation"}
-                    else SeriesKind.POWER
+                kind, unit = infer_series_kind(
+                    entity.entity_id,
+                    entity.device_class,
+                    unit_by_entity.get(entity.entity_id),
                 )
-                history = await self._load_history(entity.entity_id, kind)
+                history = await self._load_history(entity.entity_id, kind, energy_unit=unit)
                 if train or await self._store.load(entity.entity_id) is None:
                     if history:
                         await self._modeler.train(

@@ -144,3 +144,18 @@ def test_seasonal_and_holiday_features() -> None:
     assert rows[1]["is_holiday"] == 1.0  # 1. Weihnachtstag
     assert rows[2]["is_holiday"] == 1.0  # Karfreitag 2026
     assert rows[3]["is_holiday"] == 0.0  # Gründonnerstag (kein Feiertag)
+    assert rows[0]["solar_elevation"] > rows[1]["solar_elevation"] > 0.0
+
+
+def test_heating_degree_feature_for_heat_pump() -> None:
+    base = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+    weather = [WeatherForecastPoint(timestamp_utc=base, temperature_c=2.0)]
+    row = build_feature_rows(
+        history=[],
+        target_timestamps=[base],
+        horizon_hours=48,
+        device_class=ForecastDeviceClass.HEAT_PUMP,
+        tz=TZ,
+        weather=weather,
+    )[0]
+    assert row["heating_degree"] == 14.0  # 16.0 - 2.0

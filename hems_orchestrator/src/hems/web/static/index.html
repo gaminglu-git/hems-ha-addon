@@ -1134,6 +1134,18 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       <div id="washdata-banner" class="muted" style="font-size:13px">Keine WashData-Geräte erkannt.</div>
     </div>
 
+    <!-- HA-Sensor-Erkennung (1-Klick-Import) -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Erkannte HA-Leistungs- &amp; Energiesensoren</h2>
+        <span class="badge" id="ha-disc-count">0</span>
+      </div>
+      <p class="muted" style="font-size:12px;margin-bottom:10px">
+        Noch nicht verknüpfte Home-Assistant-Sensoren können mit 1 Klick in den Geräte-Wizard übernommen werden.
+      </p>
+      <div class="device-cards" id="ha-discovered-sensors"></div>
+    </div>
+
   </section>
 
   <!-- ─────────────────────────────────────────
@@ -1300,16 +1312,19 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
           <label for="wf-power-sensor">Leistungssensor (HA-Entität)</label>
           <input id="wf-power-sensor" type="text" list="wiz-ha-entities" placeholder="sensor.wallbox_power (optional)">
           <div class="hint" id="wf-power-hint"></div>
+          <div class="hint" id="wf-power-live" style="color:var(--ok)"></div>
         </div>
 
         <div class="wiz-field" id="wf-soc-wrap" style="display:none">
           <label for="wf-soc-sensor">SoC-Sensor (nur Batterie)</label>
           <input id="wf-soc-sensor" type="text" list="wiz-ha-entities" placeholder="sensor.battery_soc">
+          <div class="hint" id="wf-soc-live" style="color:var(--ok)"></div>
         </div>
 
         <div class="wiz-field">
           <label for="wf-state-sensor">Zustandssensor</label>
           <input id="wf-state-sensor" type="text" list="wiz-ha-entities" placeholder="binary_sensor.wallbox_charging (optional)">
+          <div class="hint" id="wf-state-live" style="color:var(--ok)"></div>
         </div>
 
         <datalist id="wiz-ha-entities"></datalist>
@@ -2076,6 +2091,12 @@ async function loadDevices() {
       "</div>" +
       '<div class="dc-actions"></div>';
     var actions = card.querySelector(".dc-actions");
+    var editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "sm";
+    editBtn.textContent = "✎ Bearbeiten";
+    editBtn.addEventListener("click", function () { wizOpenEdit(d); });
+
     var toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.className = "sm";
@@ -2096,6 +2117,7 @@ async function loadDevices() {
       await fetch("api/devices/" + encodeURIComponent(d.device_id), { method: "DELETE" });
       loadDevices();
     });
+    actions.appendChild(editBtn);
     actions.appendChild(toggleBtn);
     actions.appendChild(delBtn);
     list.appendChild(card);
@@ -2107,7 +2129,7 @@ async function loadDevices() {
     ? "Erkannt: " + wash.map(function (w) { return w.friendly_name; }).join(", ")
     : "Keine WashData-Geräte erkannt.";
 
-  // HA entity datalist
+  // HA entity datalist & 1-click discovery
   var entities = await (await fetch("api/ha/entities")).json();
   wizHaEntities = entities;  // cache for wizard
   var dl = document.getElementById("ha-entities");
@@ -2115,7 +2137,60 @@ async function loadDevices() {
   entities.forEach(function (e) {
     var opt = document.createElement("option");
     opt.value = e.entity_id;
+    opt.textContent = (e.friendly_name || e.entity_id) + " (" + e.state + (e.unit_of_measurement ? " " + e.unit_of_measurement : "") + ")";
     dl.appendChild(opt);
+  });
+
+  renderDiscoveredHaSensors(entities, devices);
+}
+
+function guessCategoryFromEntity(e) {
+  var text = ((e.entity_id || "") + " " + (e.friendly_name || "")).toLowerCase();
+  if (text.indexOf("wallbox") >= 0 || text.indexOf("ev_") >= 0) return "wallbox";
+  if (text.indexOf("batter") >= 0 || text.indexOf("speicher") >= 0) return "battery";
+  if (text.indexOf("heatpump") >= 0 || text.indexOf("waermepumpe") >= 0 || text.indexOf("warmepumpe") >= 0) return "heatpump";
+  if (text.indexOf("wasch") >= 0 || text.indexOf("spuel") >= 0 || text.indexOf("trockner") >= 0) return "deferrable_load";
+  return "monitored_load";
+}
+
+function renderDiscoveredHaSensors(entities, devices) {
+  var configured = {};
+  devices.forEach(function (d) {
+    if (d.power_sensor_entity_id) configured[d.power_sensor_entity_id] = true;
+    if (d.soc_sensor_entity_id) configured[d.soc_sensor_entity_id] = true;
+    if (d.state_entity_id) configured[d.state_entity_id] = true;
+  });
+  var candidates = entities.filter(function (e) {
+    if (configured[e.entity_id]) return false;
+    var dc = (e.device_class || "").toLowerCase();
+    var unit = (e.unit_of_measurement || "").toLowerCase();
+    return dc === "power" || unit === "w" || unit === "kw";
+  });
+  document.getElementById("ha-disc-count").textContent = String(candidates.length);
+  var box = document.getElementById("ha-discovered-sensors");
+  box.innerHTML = "";
+  if (!candidates.length) {
+    box.innerHTML = '<div class="muted" style="font-size:12px">Keine weiteren unkonfigurierten Leistungssensoren gefunden.</div>';
+    return;
+  }
+  candidates.slice(0, 12).forEach(function (e) {
+    var cat = guessCategoryFromEntity(e);
+    var row = document.createElement("div");
+    row.className = "device-card monitored";
+    row.innerHTML =
+      '<div class="dc-info">' +
+        '<div class="dc-name">' + (CAT_ICON[cat] || "📡") + " " + (e.friendly_name || e.entity_id) + "</div>" +
+        '<div class="dc-id muted">' + e.entity_id + " · aktuell: <strong>" + e.state +
+        (e.unit_of_measurement ? " " + e.unit_of_measurement : "") + "</strong></div>" +
+      "</div>" +
+      '<div class="dc-actions"></div>';
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sm primary";
+    btn.textContent = "+ Übernehmen";
+    btn.addEventListener("click", function () { wizOpenFromSensor(e, cat); });
+    row.querySelector(".dc-actions").appendChild(btn);
+    box.appendChild(row);
   });
 }
 
@@ -2242,6 +2317,7 @@ document.getElementById("sync-washdata").addEventListener("click", async functio
 var wizStep = 1;
 var wizData = {};  // accumulated across steps
 var wizHaEntities = [];
+var wizEditDevice = null;
 
 var CAT_DEFAULTS = {
   wallbox:          { ctrl: true,  mode: "continuous_watt", min: 1380, max: 22000, nom: 11000, s14a: true,  prio: 10,  label: "Wallbox",        icon: "🔌" },
@@ -2259,30 +2335,119 @@ var MODE_LABELS = {
   none:            "Keine Steuerung",
 };
 
-function wizOpen() {
-  wizStep = 1;
-  wizData = {};
-  document.querySelectorAll(".cat-tile").forEach(function(t) { t.classList.remove("selected"); });
-  document.getElementById("wf-name").value = "";
-  document.getElementById("wf-id").value = "";
-  document.getElementById("wf-power-sensor").value = "";
-  document.getElementById("wf-soc-sensor").value = "";
-  document.getElementById("wf-state-sensor").value = "";
-  document.getElementById("wiz-save-status").textContent = "";
-  document.getElementById("wiz-adv-fields").classList.remove("open");
-  document.getElementById("wiz-adv-toggle").textContent = "▾ Erweiterte Einstellungen";
-  wizGoTo(1);
-  document.getElementById("wiz-modal").classList.add("open");
-
-  // Populate HA entity datalist from cached list
+function wizPopulateHaDatalist() {
   var dl = document.getElementById("wiz-ha-entities");
   dl.innerHTML = "";
   wizHaEntities.forEach(function(e) {
     var opt = document.createElement("option");
     opt.value = e.entity_id;
-    opt.textContent = e.entity_id;
+    opt.textContent = (e.friendly_name || e.entity_id) + " (" + e.state + (e.unit_of_measurement ? " " + e.unit_of_measurement : "") + ")";
     dl.appendChild(opt);
   });
+}
+
+function updateLiveSensorPreview(inputId, liveId) {
+  var val = document.getElementById(inputId).value.trim();
+  var el  = document.getElementById(liveId);
+  if (!el) return;
+  if (!val) { el.textContent = ""; return; }
+  var match = wizHaEntities.find(function(e) { return e.entity_id === val; });
+  if (match) {
+    el.style.color = "var(--ok)";
+    el.textContent = "✓ Aktuell: " + match.state +
+      (match.unit_of_measurement ? " " + match.unit_of_measurement : "") +
+      (match.friendly_name ? " (" + match.friendly_name + ")" : "");
+  } else {
+    el.style.color = "var(--muted)";
+    el.textContent = "Entität wird bei Speicherung übernommen.";
+  }
+}
+
+function wizResetFields() {
+  document.querySelectorAll(".cat-tile").forEach(function(t) { t.classList.remove("selected"); });
+  document.getElementById("wf-name").value = "";
+  document.getElementById("wf-id").value = "";
+  document.getElementById("wf-id").disabled = false;
+  document.getElementById("wf-power-sensor").value = "";
+  document.getElementById("wf-soc-sensor").value = "";
+  document.getElementById("wf-state-sensor").value = "";
+  document.getElementById("wf-washdata").value = "";
+  document.getElementById("wf-topic").value = "";
+  document.getElementById("wiz-save-status").textContent = "";
+  document.getElementById("wiz-adv-fields").classList.remove("open");
+  document.getElementById("wiz-adv-toggle").textContent = "▾ Erweiterte Einstellungen";
+  updateLiveSensorPreview("wf-power-sensor", "wf-power-live");
+  updateLiveSensorPreview("wf-soc-sensor", "wf-soc-live");
+  updateLiveSensorPreview("wf-state-sensor", "wf-state-live");
+}
+
+function wizOpen() {
+  wizEditDevice = null;
+  wizStep = 1;
+  wizData = {};
+  document.getElementById("wiz-title").textContent = "Gerät hinzufügen";
+  wizResetFields();
+  wizPopulateHaDatalist();
+  wizGoTo(1);
+  document.getElementById("wiz-modal").classList.add("open");
+}
+
+function wizOpenEdit(d) {
+  wizEditDevice = d;
+  wizData = {
+    category: d.category,
+    name: d.name,
+    id: d.device_id,
+    powerSensor: d.power_sensor_entity_id || null,
+    socSensor: d.soc_sensor_entity_id || null,
+    stateSensor: d.state_entity_id || null,
+    _powerFilled: true
+  };
+  document.getElementById("wiz-title").textContent = "Gerät bearbeiten: " + d.name;
+  wizResetFields();
+  wizPopulateHaDatalist();
+  document.querySelectorAll(".cat-tile").forEach(function(t) {
+    t.classList.toggle("selected", t.dataset.cat === d.category);
+  });
+  document.getElementById("wf-name").value = d.name;
+  document.getElementById("wf-id").value = d.device_id;
+  document.getElementById("wf-id").disabled = true;
+  document.getElementById("wf-power-sensor").value = d.power_sensor_entity_id || "";
+  document.getElementById("wf-soc-sensor").value = d.soc_sensor_entity_id || "";
+  document.getElementById("wf-state-sensor").value = d.state_entity_id || "";
+  document.getElementById("wf-min").value = d.min_power_w;
+  document.getElementById("wf-max").value = d.max_power_w;
+  document.getElementById("wf-nom").value = d.nominal_power_w;
+  document.getElementById("wf-14a").checked = !!d.is_steuve_14a;
+  document.getElementById("wf-prio").value = d.priority_rank;
+  document.getElementById("wf-washdata").value = d.washdata_prefix || "";
+  if (d.transport && d.transport !== "none") {
+    document.getElementById("wf-transport").value = d.transport;
+  }
+  document.getElementById("wf-topic").value = d.mqtt_command_topic || (d.ha_binding ? d.ha_binding.entity_id : "");
+  updateLiveSensorPreview("wf-power-sensor", "wf-power-live");
+  updateLiveSensorPreview("wf-soc-sensor", "wf-soc-live");
+  updateLiveSensorPreview("wf-state-sensor", "wf-state-live");
+  wizGoTo(2);
+  document.getElementById("wiz-modal").classList.add("open");
+}
+
+function wizOpenFromSensor(entity, cat) {
+  wizEditDevice = null;
+  wizData = { category: cat, _powerFilled: false };
+  document.getElementById("wiz-title").textContent = "Gerät aus HA-Sensor anlegen";
+  wizResetFields();
+  wizPopulateHaDatalist();
+  document.querySelectorAll(".cat-tile").forEach(function(t) {
+    t.classList.toggle("selected", t.dataset.cat === cat);
+  });
+  var cleanName = entity.friendly_name || entity.entity_id;
+  document.getElementById("wf-name").value = cleanName;
+  document.getElementById("wf-id").value = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  document.getElementById("wf-power-sensor").value = entity.entity_id;
+  updateLiveSensorPreview("wf-power-sensor", "wf-power-live");
+  wizGoTo(2);
+  document.getElementById("wiz-modal").classList.add("open");
 }
 
 function wizClose() {
@@ -2390,7 +2555,7 @@ function wizCollectStep2() {
 async function wizSave() {
   var cat  = wizData.category || "wallbox";
   var def  = CAT_DEFAULTS[cat] || {};
-  var isCtrl   = def.ctrl !== false;
+  var isCtrl   = wizEditDevice ? wizEditDevice.is_controllable : (def.ctrl !== false);
   var transport= isCtrl ? document.getElementById("wf-transport").value : "none";
   var topic    = document.getElementById("wf-topic").value.trim();
 
@@ -2399,8 +2564,8 @@ async function wizSave() {
     name:                   wizData.name,
     category:               cat,
     is_controllable:        isCtrl,
-    control_mode:           def.mode || "none",
-    enabled:                true,
+    control_mode:           wizEditDevice ? wizEditDevice.control_mode : (def.mode || "none"),
+    enabled:                wizEditDevice ? wizEditDevice.enabled : true,
     is_steuve_14a:          document.getElementById("wf-14a").checked,
     priority_rank:          Number(document.getElementById("wf-prio").value) || def.prio || 50,
     min_power_w:            Number(document.getElementById("wf-min").value) || 0,
@@ -2410,7 +2575,7 @@ async function wizSave() {
     state_entity_id:        wizData.stateSensor,
     soc_sensor_entity_id:   wizData.socSensor || null,
     washdata_prefix:        document.getElementById("wf-washdata").value.trim() || null,
-    source_integration:     "manual",
+    source_integration:     wizEditDevice ? wizEditDevice.source_integration : "manual",
     transport:              transport,
   };
   if (isCtrl && transport === "mqtt")       payload.mqtt_command_topic = topic || null;
@@ -2422,8 +2587,12 @@ async function wizSave() {
   var status = document.getElementById("wiz-save-status");
   status.textContent = "Speichere…";
   status.style.color = "var(--muted)";
-  var resp = await fetch("api/devices", {
-    method: "POST", headers: { "Content-Type": "application/json" },
+  var url = wizEditDevice
+    ? ("api/devices/" + encodeURIComponent(wizData.id))
+    : "api/devices";
+  var resp = await fetch(url, {
+    method: wizEditDevice ? "PUT" : "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   if (resp.ok) {
@@ -2478,11 +2647,21 @@ document.querySelectorAll(".cat-tile").forEach(function(tile) {
   });
 });
 
-// Auto-generate ID while typing name in step 2
+// Auto-generate ID while typing name in step 2 (only in create mode)
 document.getElementById("wf-name").addEventListener("input", function() {
+  if (wizEditDevice) return;
   var v = this.value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   document.getElementById("wf-id").value = v;
   document.getElementById("wf-id-err").classList.remove("show");
+});
+document.getElementById("wf-power-sensor").addEventListener("input", function() {
+  updateLiveSensorPreview("wf-power-sensor", "wf-power-live");
+});
+document.getElementById("wf-soc-sensor").addEventListener("input", function() {
+  updateLiveSensorPreview("wf-soc-sensor", "wf-soc-live");
+});
+document.getElementById("wf-state-sensor").addEventListener("input", function() {
+  updateLiveSensorPreview("wf-state-sensor", "wf-state-live");
 });
 document.getElementById("wf-id").addEventListener("input", function() {
   var ok = /^[a-z0-9_-]*$/.test(this.value);
