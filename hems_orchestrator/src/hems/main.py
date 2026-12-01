@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 
 import aiomqtt
 import uvicorn
@@ -17,6 +18,7 @@ from hems.control.device_registry import DeviceRegistry
 from hems.control.scheduler import ControlScheduler
 from hems.forecast.appliance_forecaster import ForecastManager
 from hems.forecast_ml.manager import ForecastMLManager
+from hems.hil.mqtt_simulator import run_from_app_config as run_plant_simulator
 from hems.io.emhass_client import EmhassClient
 from hems.io.ha_core_client import HaCoreClient
 from hems.io.market_client import MarketDataClient
@@ -91,14 +93,18 @@ async def async_main() -> None:
             await forecast_ml.startup()  # sofortiger erster Lauf (nur wenn aktiv)
             await forecast_ml.run()  # Hintergrund-Tasks (nur wenn aktiv)
             web_task = asyncio.create_task(web_server.serve())
+            tasks: list[asyncio.Future[Any] | asyncio.Task[Any]] = [
+                run_ingestion(client, state, config, scheduler),
+                scheduler.run(),
+                forecast_manager.run_background(),
+                forecast_manager.run_retrain_loop(),
+                web_task,
+            ]
+            if config.simulation_mode:
+                logger.info("Simulation mode enabled: starting closed-loop MQTT plant simulator")
+                tasks.append(asyncio.create_task(run_plant_simulator(config)))
             try:
-                await asyncio.gather(
-                    run_ingestion(client, state, config, scheduler),
-                    scheduler.run(),
-                    forecast_manager.run_background(),
-                    forecast_manager.run_retrain_loop(),
-                    web_task,
-                )
+                await asyncio.gather(*tasks)
             finally:
                 web_server.should_exit = True
                 try:

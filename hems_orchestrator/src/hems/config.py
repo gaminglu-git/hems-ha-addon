@@ -33,6 +33,7 @@ class AppConfig(BaseModel):
 
     operating_mode: OperatingMode = OperatingMode.C_GRID_SUPPORTIVE
     dry_run: bool = True
+    simulation_mode: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     mqtt_host: str = "core-mosquitto"

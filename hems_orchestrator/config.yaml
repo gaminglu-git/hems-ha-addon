@@ -1,6 +1,6 @@
 name: "HEMS Grid-Supportive Orchestrator"
 description: "Netzdienliches HEMS mit EMHASS-Kopplung, §14a EnWG Prioritätskaskade und revisionssicherem Decision-Trace-Logging"
-version: "0.2.6"
+version: "0.2.7"
 slug: "hems_orchestrator"
 init: false
 arch:
@@ -21,6 +21,7 @@ map:
 options:
   operating_mode: "C_GRID_SUPPORTIVE"
   dry_run: true
+  simulation_mode: false
   log_level: "INFO"
   mqtt_host: "core-mosquitto"
   mqtt_port: 1883
@@ -78,6 +79,7 @@ options:
 schema:
   operating_mode: list(A_BASELINE|B_MARKET_ORIENTED|C_GRID_SUPPORTIVE)
   dry_run: bool
+  simulation_mode: bool
   log_level: list(DEBUG|INFO|WARNING|ERROR)
   mqtt_host: str
   mqtt_port: port
