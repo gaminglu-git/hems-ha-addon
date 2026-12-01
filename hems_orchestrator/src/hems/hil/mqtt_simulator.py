@@ -154,7 +154,7 @@ class RealisticPlantModel:
         # Anfangszustände
         self.soc_battery_pct: float = 52.0
         self.soc_ev_pct: float = 35.0
-        self.t_buffer_c: float = 49.0
+        self.t_buffer_c: float = 45.8
         self.weather: WeatherPreset = options.weather
         self.scenario: SimScenario = options.scenario
         self.time_speed: float = options.time_speed
@@ -174,7 +174,7 @@ class RealisticPlantModel:
         self._cloud_factor: float = 0.85
 
         # Wärmepumpen-Hysterese & Haushalts-Lastspitzen (Gerätepulse)
-        self._hp_heating: bool = False
+        self._hp_heating: bool = True
         self._burst_remaining_s: float = 0.0
         self._burst_power_w: float = 0.0
 
@@ -728,9 +728,10 @@ class MqttPlantSimulator:
             "ON" if self.model.dso_14a_active else "OFF",
             retain=True,
         )
+        ev_connected, _ = self.model._ev_schedule(self.model._sim_time.astimezone(self.model._tz))
         await client.publish(
             f"{_SIM_PREFIX}/switch/sim_ev_connected/state",
-            "ON" if (self.model.ev_connected_override is not False) else "OFF",
+            "ON" if ev_connected else "OFF",
             retain=True,
         )
         await client.publish(

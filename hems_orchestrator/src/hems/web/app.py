@@ -27,6 +27,7 @@ from hems.control.scheduler import ControlScheduler
 from hems.forecast.appliance_forecaster import ForecastManager, SystemForecastReport
 from hems.forecast.pattern_learner import LearnedPattern
 from hems.forecast.washdata_adapter import discover_washdata_appliances
+from hems.forecast_ml.manager import ForecastMLManager
 from hems.io.ha_core_client import HaCoreClient
 from hems.logging.sqlite_store import SqliteAuditStore
 
@@ -65,6 +66,7 @@ def create_app(
     ha_client: HaCoreClient,
     sqlite_store: SqliteAuditStore,
     forecast_manager: ForecastManager,
+    forecast_ml: ForecastMLManager | None = None,
 ) -> FastAPI:
     """Erzeugt die testbare FastAPI-App (Uvicorn startet ausschließlich in main.py)."""
     app = FastAPI(title="HEMS Orchestrator", docs_url=None, redoc_url=None, openapi_url=None)
@@ -189,6 +191,46 @@ def create_app(
         if report is None:
             report = await forecast_manager.refresh()
         return report
+
+    @app.get("/api/ml/status")
+    async def ml_status() -> dict[str, Any]:
+        if forecast_ml is None or not forecast_ml.enabled:
+            return {"enabled": False, "entities": []}
+        results = forecast_ml.get_results()
+        return {
+            "enabled": True,
+            "entities": [
+                {
+                    "entity_id": res.entity_id,
+                    "device_class": res.device_class.value,
+                    "model_type": res.model_type,
+                    "mae": round(res.mae, 2),
+                    "rmse": round(res.rmse, 2),
+                    "history_days": round(res.history_days, 1),
+                    "last_trained": res.last_trained,
+                    "slot_count": len(res.points),
+                }
+                for res in results
+            ],
+        }
+
+    @app.get("/api/ml/export")
+    async def ml_export() -> JSONResponse:
+        if forecast_ml is None or not forecast_ml.enabled:
+            return JSONResponse(
+                status_code=404,
+                content={"detail": "forecast_ml is disabled"},
+            )
+        report = forecast_ml.get_report()
+        payload = {
+            "enabled": True,
+            "results": [res.model_dump(mode="json") for res in forecast_ml.get_results()],
+            "aggregation": report.model_dump(mode="json") if report is not None else None,
+        }
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": 'attachment; filename="hems_ml_report.json"'},
+        )
 
     @app.get("/api/audit")
     async def list_audit(

@@ -409,3 +409,64 @@ async def test_audit_log_pagination_filter_and_exports(env: _Env, tmp_path: Path
     with sqlite3.connect(exported_db) as conn:
         count = conn.execute("SELECT COUNT(*) FROM decisions").fetchone()[0]
     assert count == 3
+
+
+async def test_ml_status_and_export_endpoints(env: _Env) -> None:
+    # Default env has forecast_ml=None -> disabled
+    status = (await env.client.get("/api/ml/status")).json()
+    assert status == {"enabled": False, "entities": []}
+    export_404 = await env.client.get("/api/ml/export")
+    assert export_404.status_code == 404
+
+    # App with active ForecastMLManager stub
+    from hems.forecast_ml.config import ForecastDeviceClass
+    from hems.forecast_ml.modeling import ForecastResult, QuantilePoint
+
+    class _FakeMlManager:
+        enabled = True
+
+        def get_results(self) -> list[ForecastResult]:
+            return [
+                ForecastResult(
+                    entity_id="sensor.pv",
+                    device_class=ForecastDeviceClass.PV_GENERATION,
+                    model_type="ml",
+                    points=[
+                        QuantilePoint(
+                            timestamp_utc="2026-12-01T12:00:00Z",
+                            p10=100.0,
+                            p50=200.0,
+                            p90=300.0,
+                        )
+                    ],
+                    last_trained="2026-12-01T03:00:00Z",
+                    mae=42.5,
+                    rmse=65.0,
+                    history_days=14.0,
+                )
+            ]
+
+        def get_report(self) -> None:
+            return None
+
+    ml_app = create_app(
+        env.config,
+        env.scheduler,
+        env.registry,
+        cast(HaCoreClient, _FakeHaClient()),
+        env.store,
+        env.manager,
+        forecast_ml=cast(Any, _FakeMlManager()),
+    )
+    async with AsyncClient(
+        transport=ASGITransport(app=ml_app), base_url="http://127.0.0.1"
+    ) as client:
+        st = (await client.get("/api/ml/status")).json()
+        assert st["enabled"] is True
+        assert st["entities"][0]["mae"] == 42.5
+        assert st["entities"][0]["model_type"] == "ml"
+        assert st["entities"][0]["slot_count"] == 1
+
+        exp = await client.get("/api/ml/export")
+        assert exp.status_code == 200
+        assert exp.json()["results"][0]["entity_id"] == "sensor.pv"

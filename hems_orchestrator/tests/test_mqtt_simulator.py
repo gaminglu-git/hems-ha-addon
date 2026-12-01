@@ -146,6 +146,7 @@ def test_plant_model_holidays_vacation_and_anomalies() -> None:
         start_utc=datetime(2026, 6, 15, 19, 0, tzinfo=UTC),
     )
     m_vac.t_buffer_c = 45.0  # Normalerweise an (<46.5), im Urlaub erst <43.5
+    m_vac._hp_heating = False
     snap_vac = m_vac.step(1.0)
     assert snap_vac.inputs.ev_connected is False
     assert snap_vac.inputs.p_house_base_w < 200.0

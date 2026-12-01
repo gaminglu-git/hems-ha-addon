@@ -68,8 +68,16 @@ async def async_main() -> None:
         forecast_manager=forecast_manager,
         market_client=market_client,
     )
-    app = create_app(config, scheduler, registry, ha_client, sqlite_store, forecast_manager)
     forecast_ml = ForecastMLManager(config)
+    app = create_app(
+        config,
+        scheduler,
+        registry,
+        ha_client,
+        sqlite_store,
+        forecast_manager,
+        forecast_ml=forecast_ml,
+    )
     web_server = uvicorn.Server(
         uvicorn.Config(
             app,
