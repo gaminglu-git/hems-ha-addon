@@ -2432,6 +2432,14 @@ function wizOpenEdit(d) {
   document.getElementById("wiz-modal").classList.add("open");
 }
 
+function slugifyId(text) {
+  return (text || "")
+    .toLowerCase()
+    .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+}
+
 function wizOpenFromSensor(entity, cat) {
   wizEditDevice = null;
   wizData = { category: cat, _powerFilled: false };
@@ -2443,7 +2451,7 @@ function wizOpenFromSensor(entity, cat) {
   });
   var cleanName = entity.friendly_name || entity.entity_id;
   document.getElementById("wf-name").value = cleanName;
-  document.getElementById("wf-id").value = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  document.getElementById("wf-id").value = slugifyId(cleanName);
   document.getElementById("wf-power-sensor").value = entity.entity_id;
   updateLiveSensorPreview("wf-power-sensor", "wf-power-live");
   wizGoTo(2);
@@ -2508,7 +2516,14 @@ function wizGoTo(step) {
       document.getElementById("wf-prio").value = def3.prio || 50;
       wizData._powerFilled = true;
     }
-    // Transport label update
+    // Transport label update & default topic pre-fill
+    var topicInput = document.getElementById("wf-topic");
+    if (!wizEditDevice && !topicInput.value.trim()) {
+      var defTopics = { wallbox: "hems/cmd/wallbox", battery: "hems/cmd/battery", heatpump: "hems/cmd/heatpump" };
+      topicInput.value = document.getElementById("wf-transport").value === "mqtt"
+        ? (defTopics[cat3] || ("hems/cmd/" + (wizData.id || "geraet")))
+        : "";
+    }
     updateTransportLabel();
   }
 }
@@ -2578,7 +2593,13 @@ async function wizSave() {
     source_integration:     wizEditDevice ? wizEditDevice.source_integration : "manual",
     transport:              transport,
   };
-  if (isCtrl && transport === "mqtt")       payload.mqtt_command_topic = topic || null;
+  if (isCtrl && transport === "mqtt" && !topic) {
+    var st = document.getElementById("wiz-save-status");
+    st.textContent = "⚠ Bitte ein MQTT-Kommando-Topic angeben (z. B. hems/cmd/" + (wizData.id || "geraet") + ").";
+    st.style.color = "var(--warn)";
+    return;
+  }
+  if (isCtrl && transport === "mqtt")       payload.mqtt_command_topic = topic;
   if (isCtrl && transport === "ha_service") {
     payload.ha_binding = { domain: "switch", entity_id: topic || "switch.unbekannt",
       service_on_or_set: "turn_on", service_off: "turn_off", value_field: "value" };
@@ -2650,8 +2671,7 @@ document.querySelectorAll(".cat-tile").forEach(function(tile) {
 // Auto-generate ID while typing name in step 2 (only in create mode)
 document.getElementById("wf-name").addEventListener("input", function() {
   if (wizEditDevice) return;
-  var v = this.value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-  document.getElementById("wf-id").value = v;
+  document.getElementById("wf-id").value = slugifyId(this.value);
   document.getElementById("wf-id-err").classList.remove("show");
 });
 document.getElementById("wf-power-sensor").addEventListener("input", function() {
