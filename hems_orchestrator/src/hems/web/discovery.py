@@ -69,6 +69,23 @@ _CATEGORY_KEYWORDS: tuple[tuple[DeviceCategory, tuple[str, ...]], ...] = (
 
 _POWER_DOMAINS = frozenset({"sensor"})
 _SWITCH_DOMAINS = frozenset({"switch", "climate", "number"})
+_INTERNAL_ENTITY_PREFIXES = (
+    "hems_bottom_up_forecast",
+    "hems_anlagensimulator",
+    "hems_orchestrator",
+)
+
+
+def _is_internal_hems_entity(state: HaEntityState) -> bool:
+    """Filtert HEMS-eigene Prognose-, MAE- und Simulator-Sensoren aus Vorschlägen."""
+    eid_name = state.entity_id.split(".", 1)[-1].lower()
+    fname = state.friendly_name.lower()
+    if any(
+        eid_name.startswith(p) or p.replace("_", " ") in fname
+        for p in _INTERNAL_ENTITY_PREFIXES
+    ):
+        return True
+    return "_mae_" in eid_name or " mae " in fname or fname.startswith("hems bottom-up")
 
 
 class SuggestedDevice(BaseModel):
@@ -165,11 +182,15 @@ def suggest_ha_devices(
     # 2. Heuristische Suche nach Wallbox / Batterie / Wärmepumpe
     soc_by_category: dict[DeviceCategory, HaEntityState] = {}
     for st in states:
+        if _is_internal_hems_entity(st):
+            continue
         cat = _match_category(st)
         if cat == DeviceCategory.BATTERY and _is_soc_sensor(st) and cat not in soc_by_category:
             soc_by_category[cat] = st
 
     for st in states:
+        if _is_internal_hems_entity(st):
+            continue
         cat = _match_category(st)
         if cat is None:
             continue

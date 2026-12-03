@@ -421,3 +421,57 @@ def test_suggest_ha_devices_smartmeter_and_pv_inverter() -> None:
     assert "fronius_pv_power" in by_id
     assert by_id["fronius_pv_power"].category is DeviceCategory.PV_INVERTER
     assert "smart_meter_reboot" not in by_id
+
+
+def test_discovery_excludes_internal_hems_forecast_and_simulator_entities() -> None:
+    from hems.io.ha_core_client import HaEntityState
+    from hems.web.discovery import suggest_ha_devices
+
+    states = [
+        HaEntityState(
+            entity_id="sensor.hems_anlagensimulator_sim_wallbox_leistung",
+            state="0",
+            last_changed="2026-12-03T10:00:00Z",
+            friendly_name="HEMS Anlagensimulator Sim Wallbox Leistung",
+            device_class="power",
+            unit_of_measurement="W",
+            domain="sensor",
+        ),
+        HaEntityState(
+            entity_id="sensor.hems_bottom_up_forecast_mae_wallbox",
+            state="12",
+            last_changed="2026-12-03T10:00:00Z",
+            friendly_name="HEMS Bottom-Up Forecast MAE sensor.wallbox",
+            device_class="power",
+            unit_of_measurement="W",
+            domain="sensor",
+        ),
+    ]
+    assert suggest_ha_devices(states, []) == []
+
+
+def test_wallbox_min_power_not_counted_as_24h_idle_baseload(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from hems.control.device_registry import ControllableDevice, ControlTransport, DeviceCategory
+    from hems.forecast.appliance_forecaster import ApplianceForecaster
+
+    cfg = AppConfig(data_dir=tmp_path / "data", tmp_dir=tmp_path / "tmp")
+    wb = ControllableDevice(
+        device_id="default_wallbox",
+        name="Wallbox",
+        category=DeviceCategory.WALLBOX,
+        transport=ControlTransport.MQTT,
+        mqtt_command_topic="hems/cmd/wallbox_w",
+        min_power_w=1380.0,
+        max_power_w=11000.0,
+        nominal_power_w=11000.0,
+    )
+    report = ApplianceForecaster(cfg).build_forecast(
+        devices=[wb],
+        washdata_statuses=[],
+        patterns=[],
+        start_utc=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+        emhass_result=None,
+    )
+    assert report.consumers[0].total_predicted_kwh_24h == 0.0

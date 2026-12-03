@@ -177,6 +177,14 @@ class ApplianceForecaster:
         for device in devices:
             if not device.enabled:
                 continue
+            if device.category in {DeviceCategory.GRID_METER, DeviceCategory.PV_INVERTER}:
+                continue
+            # HEMS-eigene Prognose-/MAE-/Simulator-Altlasten nicht als Hauslast zählen.
+            if any(
+                marker in device.device_id.lower() or marker in device.name.lower()
+                for marker in ("hems_bottom_up_forecast", "bottom-up forecast", "_mae_")
+            ):
+                continue
             device_entities = {
                 value
                 for value in (
@@ -209,20 +217,25 @@ class ApplianceForecaster:
                 slots = project_washdata_forecast(status, device_patterns, start_utc, tz)
             elif device.is_controllable:
                 schedule = self._schedule_for(device, emhass_result)
+                # min_power_w bei Wallbox/Deferrable ist die Mindestleistung im aktiven
+                # Ladebetrieb (z. B. 1380 W), KEIN 24h-Standby-Verbrauch.
+                idle_w = (
+                    0.0
+                    if device.category in {DeviceCategory.WALLBOX, DeviceCategory.DEFERRABLE_LOAD}
+                    else device.min_power_w
+                )
                 if schedule is not None:
                     slots = [
                         _slot(start_utc, index, schedule[index], 0.90, ForecastSource.MPC_SCHEDULE)
                         for index in range(24)
                     ]
                     slots.extend(
-                        _slot(start_utc, index, device.min_power_w, 0.25,
-                              ForecastSource.STATIC_BASELINE)
+                        _slot(start_utc, index, idle_w, 0.25, ForecastSource.STATIC_BASELINE)
                         for index in range(24, 96)
                     )
                 else:
                     slots = [
-                        _slot(start_utc, index, device.min_power_w, 0.25,
-                              ForecastSource.STATIC_BASELINE)
+                        _slot(start_utc, index, idle_w, 0.25, ForecastSource.STATIC_BASELINE)
                         for index in range(96)
                     ]
             elif device_patterns:
@@ -307,7 +320,9 @@ class ApplianceForecaster:
             return emhass_result.heatpump_schedule_w
         if device.category is DeviceCategory.BATTERY:
             return emhass_result.battery_schedule_w
-        return emhass_result.wallbox_schedule_w
+        if device.category is DeviceCategory.WALLBOX:
+            return emhass_result.wallbox_schedule_w
+        return None
 
 
 class ForecastManager:
