@@ -11,3 +11,4 @@ __pycache__/
 *.jsonl.gz
 .DS_Store
 benchmark_results/
+*.local.md

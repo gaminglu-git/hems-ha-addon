@@ -10,7 +10,7 @@ import json
 import os
 from enum import Enum
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -24,6 +24,15 @@ class OperatingMode(str, Enum):
     A_BASELINE = "A_BASELINE"
     B_MARKET_ORIENTED = "B_MARKET_ORIENTED"
     C_GRID_SUPPORTIVE = "C_GRID_SUPPORTIVE"
+
+
+class WallboxChargeMode(str, Enum):
+    """Bidirektional steuerbarer Wallbox-Lademodus (HA & Web-UI)."""
+
+    AUTO = "auto"
+    NOW = "now"
+    PV_ONLY = "pv_only"
+    PAUSE = "pause"
 
 
 class AppConfig(BaseModel):
@@ -122,13 +131,114 @@ class AppConfig(BaseModel):
 _ENV_PREFIX = "HEMS_"
 _ENV_OPTIONS_PATH = "HEMS_OPTIONS_PATH"
 
+USER_EDITABLE_CONFIG_FIELDS: frozenset[str] = frozenset(
+    {
+        "operating_mode",
+        "dry_run",
+        "house_fuse_limit_w",
+        "pv_peak_w",
+        "eeg_feedin_limit_pct",
+        "dso_14a_min_power_w",
+        "battery_capacity_wh",
+        "battery_max_charge_w",
+        "battery_max_discharge_w",
+        "battery_cycle_cost_ct_kwh",
+        "wallbox_max_power_w",
+        "wallbox_min_power_w",
+        "ev_target_soc_pct",
+        "ev_capacity_wh",
+        "heatpump_nominal_power_w",
+        "heatpump_temp_min_c",
+        "heatpump_temp_max_c",
+        "tariff_source",
+        "tariff_grid_fees_ct_kwh",
+        "tariff_vat_pct",
+        "ha_tariff_entity_id",
+        "emhass_url",
+        "mpc_interval_s",
+        "auto_discover_washdata",
+    }
+)
+
+
+class UiState(BaseModel):
+    """Persistenter UI-/Onboarding-Zustand unter ``{data_dir}/config/ui_state.json``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    onboarding_completed: bool = False
+
+
+def runtime_options_path(data_dir: Path) -> Path:
+    """Pfad zum Laufzeit-Konfigurations-Overlay (Zero-YAML)."""
+    return data_dir / "config" / "runtime_options.json"
+
+
+def ui_state_path(data_dir: Path) -> Path:
+    """Pfad zum UI-Status (Onboarding)."""
+    return data_dir / "config" / "ui_state.json"
+
+
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    """Atomares Schreiben im Zielverzeichnis via Temp-Datei + os.replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f".{path.name}.tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp_path, path)
+
+
+def _load_runtime_overlay(data_dir: Path) -> dict[str, Any]:
+    path = runtime_options_path(data_dir)
+    if not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items() if k in USER_EDITABLE_CONFIG_FIELDS}
+
+
+def save_runtime_options(config: AppConfig, updates: dict[str, Any]) -> AppConfig:
+    """Validiert UI-Einstellungsänderungen, speichert das Overlay atomar und aktualisiert config."""
+    forbidden = set(updates.keys()) - USER_EDITABLE_CONFIG_FIELDS
+    if forbidden:
+        raise ValueError(f"Non-editable config fields: {', '.join(sorted(forbidden))}")
+
+    merged = config.model_dump()
+    merged.update(updates)
+    validated = AppConfig.model_validate(merged)
+
+    overlay = _load_runtime_overlay(config.data_dir)
+    for key in updates:
+        val = getattr(validated, key)
+        overlay[key] = val.value if isinstance(val, Enum) else val
+    _write_json_atomic(runtime_options_path(config.data_dir), overlay)
+
+    for key in updates:
+        setattr(config, key, getattr(validated, key))
+    return config
+
+
+def load_ui_state(data_dir: Path) -> UiState:
+    """Lädt den UI-Status (Fallback auf Defaults wenn Datei fehlt)."""
+    path = ui_state_path(data_dir)
+    if not path.exists():
+        return UiState()
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return UiState.model_validate(raw)
+
+
+def save_ui_state(data_dir: Path, state: UiState) -> UiState:
+    """Speichert den UI-Status atomar."""
+    _write_json_atomic(ui_state_path(data_dir), state.model_dump(mode="json"))
+    return state
+
 
 def load_config(options_path: Path | None = None) -> AppConfig:
-    """Lädt die Konfiguration aus options.json (falls vorhanden) plus ENV-Overrides.
+    """Lädt die Konfiguration aus options.json + runtime_options.json + ENV-Overrides.
 
     - Standardpfad: ``HEMS_OPTIONS_PATH`` oder ``/data/options.json``.
     - Datei vorhanden: JSON laden und mit ``AppConfig`` validieren.
-    - Datei nicht vorhanden (lokale Entwicklung/Tests): Defaults verwenden.
+    - Laufzeit-Overlay: ``{data_dir}/config/runtime_options.json`` überschreibt Basiswerte.
     - Umgebungsvariablen ``HEMS_<FELDNAME>`` überschreiben geladene Werte gezielt
       (z. B. ``HEMS_DRY_RUN=false``, ``HEMS_DATA_DIR=/tmp/test_data``).
     """
@@ -139,10 +249,17 @@ def load_config(options_path: Path | None = None) -> AppConfig:
     if options_path.exists():
         data = json.loads(options_path.read_text(encoding="utf-8"))
 
+    env_overrides: dict[str, object] = {}
     for key, value in os.environ.items():
         if key.startswith(_ENV_PREFIX) and key != _ENV_OPTIONS_PATH:
             field_name = key[len(_ENV_PREFIX) :].lower()
             if field_name in AppConfig.model_fields:
-                data[field_name] = value
+                env_overrides[field_name] = value
+
+    raw_data_dir = env_overrides.get("data_dir", data.get("data_dir", "/data"))
+    data_dir = Path(str(raw_data_dir))
+    overlay = _load_runtime_overlay(data_dir)
+    data.update(overlay)
+    data.update(env_overrides)
 
     return AppConfig.model_validate(data)

@@ -17,7 +17,7 @@ import aiomqtt
 import httpx
 from pydantic import BaseModel, ConfigDict
 
-from hems.config import AppConfig, OperatingMode
+from hems.config import AppConfig, OperatingMode, WallboxChargeMode
 from hems.models import ControlOutputs, DecisionTraceRecord, SystemInputs
 
 logger = logging.getLogger(__name__)
@@ -78,6 +78,13 @@ def subscribed_topics(prefix: str) -> list[str]:
     ]
 
 
+def bidirectional_control_topics(prefix: str) -> list[str]:
+    return [
+        f"{prefix}/control/wallbox_mode",
+        f"{prefix}/control/ev_target_soc_pct",
+    ]
+
+
 def actuator_topics(prefix: str, dry_run: bool) -> dict[str, str]:
     """Realbetrieb: {prefix}/cmd/... – Shadow-Mode: {prefix}/shadow/cmd/..."""
     base = f"{prefix}/shadow/cmd" if dry_run else f"{prefix}/cmd"
@@ -95,6 +102,8 @@ class LiveState:
         self.inputs: SystemInputs | None = None
         self.operating_mode: OperatingMode = config.operating_mode
         self.dry_run: bool = config.dry_run
+        self.wallbox_mode: WallboxChargeMode = WallboxChargeMode.AUTO
+        self.ev_target_soc_pct: float = config.ev_target_soc_pct
         self._pending_dso: dict[str, Any] | None = None
 
     def apply_dso_signal(self, active: bool, limit_w: float) -> None:
@@ -159,6 +168,20 @@ def handle_message(
                 scheduler.set_dry_run(value == "true")
             else:
                 state.dry_run = value == "true"
+        elif topic == f"{prefix}/control/wallbox_mode":
+            wb_mode = WallboxChargeMode(payload.decode("utf-8").strip().lower())
+            if scheduler is not None:
+                scheduler.set_wallbox_mode(wb_mode)
+            else:
+                state.wallbox_mode = wb_mode
+        elif topic == f"{prefix}/control/ev_target_soc_pct":
+            soc_val = float(payload.decode("utf-8").strip())
+            if not 10.0 <= soc_val <= 100.0:
+                raise ValueError(f"ev_target_soc_pct out of range [10, 100]: {soc_val}")
+            if scheduler is not None:
+                scheduler.set_ev_target_soc(soc_val)
+            else:
+                state.ev_target_soc_pct = soc_val
         elif topic == f"{prefix}/dso/14a_signal":
             signal = json.loads(payload)
             state.apply_dso_signal(active=bool(signal["active"]), limit_w=float(signal["limit_w"]))
@@ -166,6 +189,100 @@ def handle_message(
             logger.warning("Ignoring unknown MQTT topic: %s", topic)
     except (ValueError, KeyError, TypeError) as exc:
         logger.error("MQTT message rejected on topic %s: %s", topic, exc)
+
+
+def build_ha_discovery_configs(prefix: str) -> list[tuple[str, str]]:
+    """Erzeugt Home-Assistant-MQTT-Discovery-Payloads für bidirektionale Eingriffe."""
+    device_block = {
+        "identifiers": ["hems_orchestrator"],
+        "name": "HEMS Orchestrator",
+        "manufacturer": "HEMS",
+        "model": "Grid-Supportive Orchestrator",
+    }
+    entities: list[tuple[str, dict[str, Any]]] = [
+        (
+            "homeassistant/select/hems_orchestrator/operating_mode/config",
+            {
+                "name": "HEMS Betriebsmodus",
+                "unique_id": "hems_orchestrator_operating_mode",
+                "command_topic": f"{prefix}/control/mode",
+                "state_topic": f"{prefix}/status/operating_mode",
+                "options": [m.value for m in OperatingMode],
+                "icon": "mdi:flash-auto",
+                "device": device_block,
+            },
+        ),
+        (
+            "homeassistant/switch/hems_orchestrator/dry_run/config",
+            {
+                "name": "HEMS Testbetrieb (Shadow-Mode)",
+                "unique_id": "hems_orchestrator_dry_run",
+                "command_topic": f"{prefix}/control/dry_run",
+                "state_topic": f"{prefix}/status/dry_run",
+                "payload_on": "true",
+                "payload_off": "false",
+                "state_on": "true",
+                "state_off": "false",
+                "icon": "mdi:shield-check",
+                "device": device_block,
+            },
+        ),
+        (
+            "homeassistant/select/hems_orchestrator/wallbox_mode/config",
+            {
+                "name": "HEMS Wallbox Lademodus",
+                "unique_id": "hems_orchestrator_wallbox_mode",
+                "command_topic": f"{prefix}/control/wallbox_mode",
+                "state_topic": f"{prefix}/status/wallbox_mode",
+                "options": [m.value for m in WallboxChargeMode],
+                "icon": "mdi:ev-station",
+                "device": device_block,
+            },
+        ),
+        (
+            "homeassistant/number/hems_orchestrator/ev_target_soc/config",
+            {
+                "name": "HEMS E-Auto Ziel-SoC",
+                "unique_id": "hems_orchestrator_ev_target_soc",
+                "command_topic": f"{prefix}/control/ev_target_soc_pct",
+                "state_topic": f"{prefix}/status/ev_target_soc_pct",
+                "min": 10,
+                "max": 100,
+                "step": 5,
+                "unit_of_measurement": "%",
+                "icon": "mdi:battery-charging-80",
+                "device": device_block,
+            },
+        ),
+    ]
+    return [(topic, json.dumps(cfg, ensure_ascii=False)) for topic, cfg in entities]
+
+
+async def publish_control_states(
+    client: aiomqtt.Client, prefix: str, state: LiveState
+) -> None:
+    """Publiziert aktuelle Steuerzustände als Retained-Messages für HA."""
+    await client.publish(
+        f"{prefix}/status/operating_mode", state.operating_mode.value, retain=True
+    )
+    await client.publish(
+        f"{prefix}/status/dry_run", "true" if state.dry_run else "false", retain=True
+    )
+    await client.publish(
+        f"{prefix}/status/wallbox_mode", state.wallbox_mode.value, retain=True
+    )
+    await client.publish(
+        f"{prefix}/status/ev_target_soc_pct", str(round(state.ev_target_soc_pct, 1)), retain=True
+    )
+
+
+async def publish_ha_discovery(
+    client: aiomqtt.Client, config: AppConfig, state: LiveState
+) -> None:
+    """Publiziert HA-MQTT-Discovery-Konfiguration und Initialzustände."""
+    for topic, payload in build_ha_discovery_configs(config.mqtt_topic_prefix):
+        await client.publish(topic, payload, retain=True)
+    await publish_control_states(client, config.mqtt_topic_prefix, state)
 
 
 class ActuatorPublisher:
@@ -192,8 +309,14 @@ async def run_ingestion(
     config: AppConfig,
     scheduler: ControlScheduler | None = None,
 ) -> None:
-    """Subscribed alle Eingangs-Topics und verarbeitet Nachrichten endlos."""
-    for topic in subscribed_topics(config.mqtt_topic_prefix):
+    """Subscribed alle Eingangs-Topics, publiziert HA Discovery und verarbeitet Nachrichten."""
+    try:
+        await publish_ha_discovery(client, config, state)
+    except Exception as exc:  # noqa: BLE001 - Discovery darf Ingestion nicht blockieren
+        logger.warning("HA MQTT Discovery publish failed: %s", exc)
+    for topic in subscribed_topics(config.mqtt_topic_prefix) + bidirectional_control_topics(
+        config.mqtt_topic_prefix
+    ):
         await client.subscribe(topic)
     async for message in client.messages:
         payload = message.payload if isinstance(message.payload, bytes) else b""

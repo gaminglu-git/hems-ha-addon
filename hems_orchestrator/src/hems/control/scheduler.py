@@ -14,14 +14,14 @@ from datetime import datetime
 
 import aiomqtt
 
-from hems.config import AppConfig, OperatingMode
+from hems.config import AppConfig, OperatingMode, WallboxChargeMode
 from hems.control.cascade import evaluate_cascade
 from hems.control.device_registry import DeviceCommandDispatcher, DeviceRegistry
 from hems.forecast.appliance_forecaster import ForecastManager
 from hems.io.emhass_client import EmhassClient, EmhassResult
 from hems.io.ha_core_client import HaCoreClient
 from hems.io.market_client import MarketDataClient
-from hems.io.mqtt_client import ActuatorPublisher, LiveState
+from hems.io.mqtt_client import ActuatorPublisher, LiveState, publish_control_states
 from hems.logging.jsonl_logger import JsonlLogger
 from hems.logging.sqlite_store import SqliteAuditStore
 from hems.logging.verification import Clock, RealClock, VerificationTracker, format_utc_ms
@@ -131,12 +131,36 @@ class ControlScheduler:
         self._state.operating_mode = mode
         self._config.operating_mode = mode
         self._emhass.set_operating_mode(mode)
+        self._schedule_state_publish()
 
     def set_dry_run(self, dry_run: bool) -> None:
         """Synchronisiert LiveState, Scheduler-Config und EmhassClient."""
         self._state.dry_run = dry_run
         self._config.dry_run = dry_run
         self._emhass.set_dry_run(dry_run)
+        self._schedule_state_publish()
+
+    def set_wallbox_mode(self, mode: WallboxChargeMode) -> None:
+        """Setzt den bidirektionalen Wallbox-Lademodus und publiziert den Zustand."""
+        self._state.wallbox_mode = mode
+        self._schedule_state_publish()
+
+    def set_ev_target_soc(self, soc_pct: float) -> None:
+        """Setzt den E-Auto-Ziel-SoC und publiziert den Zustand."""
+        self._state.ev_target_soc_pct = soc_pct
+        self._config.ev_target_soc_pct = soc_pct
+        self._schedule_state_publish()
+
+    def _schedule_state_publish(self) -> None:
+        if self._mqtt is None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(
+                publish_control_states(self._mqtt, self._config.mqtt_topic_prefix, self._state)
+            )
+        except RuntimeError:
+            pass
 
     async def mpc_cycle(self) -> None:
         """Ein 15-min-MPC-Lauf; Fehler werden geloggt und führen zu Prio 4."""
@@ -190,8 +214,31 @@ class ControlScheduler:
         now_ns = now_monotonic_ns if now_monotonic_ns is not None else time.monotonic_ns()
         cycle_start_real_ns = time.monotonic_ns()
         effective_config = self._config.model_copy(
-            update={"operating_mode": self._state.operating_mode, "dry_run": self._state.dry_run}
+            update={
+                "operating_mode": self._state.operating_mode,
+                "dry_run": self._state.dry_run,
+                "ev_target_soc_pct": self._state.ev_target_soc_pct,
+            }
         )
+        effective_inputs = inputs
+        wb_mode = self._state.wallbox_mode
+        if wb_mode == WallboxChargeMode.PAUSE:
+            effective_inputs = inputs.model_copy(update={"ev_connected": False})
+        elif wb_mode == WallboxChargeMode.NOW and inputs.ev_connected:
+            effective_config = effective_config.model_copy(update={"ev_target_soc_pct": 100.0})
+            effective_inputs = inputs.model_copy(update={"ev_departure_in_min": 15.0})
+        elif wb_mode == WallboxChargeMode.PV_ONLY and inputs.ev_connected:
+            surplus_w = max(0.0, inputs.p_pv_w - inputs.p_house_base_w)
+            if surplus_w < effective_config.wallbox_min_power_w:
+                effective_inputs = inputs.model_copy(update={"ev_connected": False})
+            else:
+                effective_config = effective_config.model_copy(
+                    update={
+                        "wallbox_max_power_w": min(
+                            effective_config.wallbox_max_power_w, surplus_w
+                        )
+                    }
+                )
         # Setpoint-Alter in der Zeitquelle der Uhr (RealClock: Echtzeit, HIL: virtuell).
         setpoint_age_s = (
             (self._clock.now_utc() - self._emhass_time_utc).total_seconds()
@@ -199,7 +246,7 @@ class ControlScheduler:
             else None
         )
         outputs, derivation, trigger = evaluate_cascade(
-            inputs, effective_config, self._emhass_result, setpoint_age_s
+            effective_inputs, effective_config, self._emhass_result, setpoint_age_s
         )
         self.last_outputs = outputs
 

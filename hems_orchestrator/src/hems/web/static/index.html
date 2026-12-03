@@ -700,9 +700,69 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 @media (min-width: 1100px) {
   .io-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ═══════════════════════════════════════════════════
+   VIEW MODE (EINFACH vs. EXPERTE) & SETTINGS
+═══════════════════════════════════════════════════ */
+body.view-simple .expert-only { display: none !important; }
+body.view-expert .simple-only { display: none !important; }
+
+.view-toggle {
+  display: inline-flex;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+.view-toggle button {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.view-toggle button.active {
+  background: var(--accent);
+  color: #fff;
+}
+.at-reason {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 6px;
+  line-height: 1.35;
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+.setting-item label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+.setting-item .s-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
 </style>
 </head>
-<body>
+<body class="view-simple">
 
 <!-- ══════════════════════════════════════════════════
      HEADER
@@ -710,8 +770,12 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 <header>
   <h1>HEMS <span>Orchestrator</span></h1>
   <div class="header-right">
+    <div class="view-toggle" role="group" aria-label="Ansichtsmodus">
+      <button type="button" id="view-btn-simple" class="active">Einfach</button>
+      <button type="button" id="view-btn-expert">Experte</button>
+    </div>
     <span id="hdr-mode" class="badge info">–</span>
-    <span id="app-version" class="badge" style="font-size:10px;opacity:.7">v–</span>
+    <span id="app-version" class="badge expert-only" style="font-size:10px;opacity:.7">v–</span>
     <button id="theme-toggle" type="button" class="sm">☀ Design</button>
   </div>
 </header>
@@ -721,7 +785,7 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 ══════════════════════════════════════════════════ -->
 <div id="statusbar">
   <!-- § 14a Signal -->
-  <div class="sb-group">
+  <div class="sb-group expert-only" id="sb-14a-wrap">
     <span class="muted" style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">§ 14a</span>
     <span id="sb-14a" class="badge ok">Normal</span>
   </div>
@@ -737,12 +801,13 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
   </div>
   <!-- SoC -->
   <div class="sb-group">
-    <span class="muted" style="font-size:11px">SoC</span>
+    <span class="muted" style="font-size:11px">Speicher</span>
     <span id="sb-soc" style="font-weight:700">– %</span>
   </div>
   <!-- Last decision -->
   <div class="sb-group" style="flex:1;min-width:0;border-right:none">
-    <span class="muted" style="font-size:11px;white-space:nowrap">Letzter Entscheid</span>
+    <span class="muted expert-only" style="font-size:11px;white-space:nowrap">Letzter Entscheid</span>
+    <span class="muted simple-only" style="font-size:11px;white-space:nowrap">Status</span>
     <span id="sb-decision" class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">–</span>
   </div>
 </div>
@@ -754,11 +819,18 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
      TAB NAVIGATION
 ══════════════════════════════════════════════════ -->
 <nav class="tabs" role="tablist">
-  <button type="button" class="active" data-tab="live"     role="tab" aria-selected="true">⚡ Live-Betrieb</button>
-  <button type="button"               data-tab="cascade"   role="tab">🔍 Kaskadenentscheid</button>
-  <button type="button"               data-tab="forecasts" role="tab">📈 Prognosen &amp; Muster</button>
-  <button type="button"               data-tab="devices"   role="tab">🔧 Geräte &amp; Aktoren</button>
-  <button type="button"               data-tab="audit"     role="tab">📋 Audit-Log</button>
+  <button type="button" class="active" data-tab="live" role="tab" aria-selected="true">
+    <span class="simple-only">🏠 Zuhause</span>
+    <span class="expert-only">⚡ Live-Betrieb</span>
+  </button>
+  <button type="button" data-tab="cascade" class="expert-only" role="tab">🔍 Kaskadenentscheid</button>
+  <button type="button" data-tab="forecasts" class="expert-only" role="tab">📈 Prognosen &amp; Muster</button>
+  <button type="button" data-tab="devices" role="tab">
+    <span class="simple-only">🔌 Geräte</span>
+    <span class="expert-only">🔧 Geräte &amp; Aktoren</span>
+  </button>
+  <button type="button" data-tab="settings" role="tab">⚙ Einstellungen</button>
+  <button type="button" data-tab="audit" class="expert-only" role="tab">📋 Audit-Log</button>
 </nav>
 
 <!-- ══════════════════════════════════════════════════
@@ -911,23 +983,37 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 
     <!-- B: Aktoren -->
     <div class="panel">
-      <div class="panel-header"><h2>Aktuelle Sollwerte</h2></div>
+      <div class="panel-header">
+        <h2>
+          <span class="simple-only">Deine Geräte im Überblick</span>
+          <span class="expert-only">Aktuelle Sollwerte</span>
+        </h2>
+      </div>
       <div class="actor-grid">
         <div class="actor-tile" id="tile-wb">
           <div class="at-label">🔌 Wallbox</div>
           <div class="at-value" id="at-wb-v">– W</div>
           <div class="at-sub"  id="at-wb-s">–</div>
+          <div class="at-reason simple-only" id="at-wb-why"></div>
+          <div class="chip-row" id="wb-mode-pills" style="margin-top:8px;justify-content:center">
+            <button type="button" class="chip selected" data-wbmode="auto" style="font-size:11px;padding:3px 8px">Auto</button>
+            <button type="button" class="chip" data-wbmode="now" style="font-size:11px;padding:3px 8px">Sofort</button>
+            <button type="button" class="chip" data-wbmode="pv_only" style="font-size:11px;padding:3px 8px">Nur PV</button>
+            <button type="button" class="chip" data-wbmode="pause" style="font-size:11px;padding:3px 8px">Pause</button>
+          </div>
         </div>
         <div class="actor-tile" id="tile-bat">
           <div class="at-label">🔋 Batterie</div>
           <div class="at-value" id="at-bat-v">– W</div>
           <div class="at-sub"  id="at-bat-s">SoC –%</div>
           <div class="soc-bar"><div id="at-bat-bar" style="width:0%"></div></div>
+          <div class="at-reason simple-only" id="at-bat-why"></div>
         </div>
         <div class="actor-tile" id="tile-hp">
           <div class="at-label">♨️ Wärmepumpe</div>
           <div class="at-value" id="at-hp-v">–</div>
           <div class="at-sub"  id="at-hp-s">–</div>
+          <div class="at-reason simple-only" id="at-hp-why"></div>
         </div>
       </div>
     </div>
@@ -939,13 +1025,16 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
         <div class="control-group">
           <label for="mode-select">Betriebsmodus</label>
           <select id="mode-select">
-            <option value="A_BASELINE">A – Baseline (Fahrplan-neutral)</option>
-            <option value="B_MARKET_ORIENTED">B – Marktorientiert (Strompreis)</option>
-            <option value="C_GRID_SUPPORTIVE">C – Netzdienlich (§ 14a + EMHASS)</option>
+            <option value="C_GRID_SUPPORTIVE">Optimal · Eigenverbrauch &amp; Netzdienlich (Empfohlen)</option>
+            <option value="B_MARKET_ORIENTED">Preisoptimiert · Günstige Stromzeiten nutzen</option>
+            <option value="A_BASELINE">Standard · Einfacher Eigenverbrauch</option>
           </select>
         </div>
         <div class="control-group">
-          <label>Shadow-Mode (dry_run)</label>
+          <label>
+            <span class="simple-only">Testbetrieb (sicher beobachten)</span>
+            <span class="expert-only">Shadow-Mode (dry_run)</span>
+          </label>
           <div class="toggle-wrap">
             <label class="toggle">
               <input id="dry-toggle" type="checkbox" checked>
@@ -956,7 +1045,7 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
         </div>
       </div>
       <div id="shadow-banner" class="warn-banner">
-        ⚠ Shadow-Mode ist deaktiviert – reale Aktoren werden geschaltet!
+        ⚠ Testbetrieb ist deaktiviert – reale Geräte werden aktiv gesteuert!
       </div>
     </div>
 
@@ -1266,6 +1355,109 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 
   </section>
 
+  <!-- ─────────────────────────────────────────
+       TAB 6: EINSTELLUNGEN (ZERO-YAML)
+  ───────────────────────────────────────── -->
+  <section id="tab-settings" class="tab">
+
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Mein Zuhause &amp; Anlage</h2>
+        <button type="button" class="sm" id="btn-reopen-onboarding">✨ Einrichtungsassistent</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-bottom:14px">
+        Alle Angaben werden direkt gespeichert – keine YAML- oder Terminal-Änderungen nötig.
+      </p>
+      <div class="settings-grid">
+        <div class="setting-item">
+          <label for="set-pv-peak">PV-Anlage Spitzenleistung (W)</label>
+          <input id="set-pv-peak" type="number" min="0" max="100000" step="100">
+          <div class="s-hint">z. B. 10000 für 10 kWp (0 = keine PV)</div>
+        </div>
+        <div class="setting-item">
+          <label for="set-house-fuse">Hausanschluss-Limit (W)</label>
+          <input id="set-house-fuse" type="number" min="3000" max="63000" step="500">
+          <div class="s-hint">Typisch: 22000 W (3×32 A) oder 30000 W</div>
+        </div>
+        <div class="setting-item">
+          <label for="set-bat-cap">Batteriespeicher Kapazität (Wh)</label>
+          <input id="set-bat-cap" type="number" min="0" max="100000" step="500">
+          <div class="s-hint">z. B. 10000 für 10 kWh (0 = kein Speicher)</div>
+        </div>
+        <div class="setting-item">
+          <label for="set-wb-max">Wallbox Max. Leistung (W)</label>
+          <input id="set-wb-max" type="number" min="0" max="22000" step="100">
+          <div class="s-hint">Typisch: 11000 W (11 kW) oder 22000 W</div>
+        </div>
+        <div class="setting-item">
+          <label for="set-ev-soc">E-Auto Ziel-Ladestand (%)</label>
+          <input id="set-ev-soc" type="number" min="10" max="100" step="5">
+          <div class="s-hint">Standard: 80 % (schont den Akku)</div>
+        </div>
+        <div class="setting-item">
+          <label for="set-hp-nom">Wärmepumpe Nennleistung (W)</label>
+          <input id="set-hp-nom" type="number" min="0" max="15000" step="100">
+          <div class="s-hint">Elektrische Leistungsaufnahme (z. B. 2500 W)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><h2>Stromtarif</h2></div>
+      <div class="settings-grid">
+        <div class="setting-item">
+          <label for="set-tariff-src">Tarifquelle</label>
+          <select id="set-tariff-src">
+            <option value="energy_charts">Börsenstrompreis (Energy-Charts DE)</option>
+            <option value="awattar">aWATTar (Dynamischer Tarif)</option>
+            <option value="ha_sensor">Home-Assistant-Sensor</option>
+            <option value="mqtt_only">Festpreis / Nur MQTT</option>
+          </select>
+        </div>
+        <div class="setting-item">
+          <label for="set-tariff-fees">Netzentgelt &amp; Abgaben (ct/kWh)</label>
+          <input id="set-tariff-fees" type="number" min="0" max="60" step="0.5">
+        </div>
+        <div class="setting-item">
+          <label for="set-tariff-vat">Mehrwertsteuer (%)</label>
+          <input id="set-tariff-vat" type="number" min="0" max="30" step="1">
+        </div>
+        <div class="setting-item" id="set-tariff-entity-wrap">
+          <label for="set-tariff-entity">HA-Tarifsensor (optional)</label>
+          <input id="set-tariff-entity" type="text" placeholder="sensor.electricity_price">
+        </div>
+      </div>
+    </div>
+
+    <div class="panel expert-only">
+      <div class="panel-header"><h2>Erweiterte Systemparameter</h2></div>
+      <div class="settings-grid">
+        <div class="setting-item">
+          <label for="set-emhass-url">EMHASS URL</label>
+          <input id="set-emhass-url" type="text">
+        </div>
+        <div class="setting-item">
+          <label for="set-mpc-int">MPC-Intervall (Sekunden)</label>
+          <input id="set-mpc-int" type="number" min="60" max="3600" step="60">
+        </div>
+        <div class="setting-item">
+          <label for="set-14a-min">§ 14a Mindestleistung (W)</label>
+          <input id="set-14a-min" type="number" min="4200" max="22000" step="100">
+        </div>
+        <div class="setting-item">
+          <label for="set-eeg-pct">§ 9 EEG Einspeiselimit (%)</label>
+          <input id="set-eeg-pct" type="number" min="0" max="100" step="5">
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-footer">
+      <span id="settings-save-status" class="muted" style="font-size:12px"></span>
+      <button type="button" class="primary" id="btn-save-settings">Einstellungen speichern</button>
+    </div>
+
+  </section>
+
 </main>
 
 <!-- ══════════════════════════════════════════════════
@@ -1487,6 +1679,106 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       <button type="button" class="sm" id="wiz-back-btn" style="display:none">← Zurück</button>
       <div class="spacer"></div>
       <button type="button" class="primary" id="wiz-next-btn">Weiter →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     ONBOARDING / STARTUP MODAL
+══════════════════════════════════════════════════ -->
+<div id="onb-modal" role="dialog" aria-modal="true" aria-label="Einrichtungsassistent"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:110;align-items:center;justify-content:center;padding:16px">
+  <div class="wiz-box" style="max-width:560px">
+    <div class="wiz-header">
+      <h2 id="onb-title">Willkommen bei HEMS</h2>
+      <button type="button" class="wiz-close" id="onb-skip-btn" title="Später einrichten">Überspringen</button>
+    </div>
+    <div class="wiz-body">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:10px" id="onb-step-label">Schritt 1 von 4 · Systemcheck</div>
+
+      <!-- Step 1: Systemcheck -->
+      <div class="wiz-page active" id="onb-p1">
+        <p style="font-size:13px;margin-bottom:14px;line-height:1.5">
+          Wir richten deinen Energiemanager in weniger als einer Minute ein – ganz ohne YAML-Dateien.
+        </p>
+        <div id="onb-checks" style="display:grid;gap:10px"></div>
+      </div>
+
+      <!-- Step 2: Dein Zuhause -->
+      <div class="wiz-page" id="onb-p2">
+        <p class="muted" style="font-size:12px;margin-bottom:12px">
+          Wähle die Eckdaten deines Zuhauses (falls nicht vorhanden, einfach 0 lassen):
+        </p>
+        <div class="settings-grid">
+          <div class="setting-item">
+            <label for="onb-pv">PV-Anlage (W)</label>
+            <input id="onb-pv" type="number" min="0" step="500">
+          </div>
+          <div class="setting-item">
+            <label for="onb-bat">Batteriespeicher (Wh)</label>
+            <input id="onb-bat" type="number" min="0" step="500">
+          </div>
+          <div class="setting-item">
+            <label for="onb-wb">Wallbox Max (W)</label>
+            <input id="onb-wb" type="number" min="0" step="500">
+          </div>
+          <div class="setting-item">
+            <label for="onb-hp">Wärmepumpe Nenn (W)</label>
+            <input id="onb-hp" type="number" min="0" step="250">
+          </div>
+          <div class="setting-item" style="grid-column:1/-1">
+            <label for="onb-tariff">Stromtarif</label>
+            <select id="onb-tariff">
+              <option value="energy_charts">Dynamisch (Börsenstrompreis DE)</option>
+              <option value="awattar">Dynamisch (aWATTar)</option>
+              <option value="mqtt_only">Festpreis / Standard</option>
+              <option value="ha_sensor">Home-Assistant-Sensor</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Gefundene Geräte -->
+      <div class="wiz-page" id="onb-p3">
+        <p class="muted" style="font-size:12px;margin-bottom:12px">
+          Diese Geräte wurden in Home Assistant gefunden. Wähle aus, welche eingebunden werden sollen:
+        </p>
+        <div id="onb-suggestions" style="display:grid;gap:8px;max-height:260px;overflow-y:auto"></div>
+      </div>
+
+      <!-- Step 4: Sicher starten -->
+      <div class="wiz-page" id="onb-p4">
+        <p style="font-size:13px;margin-bottom:12px;line-height:1.5">
+          Wie möchtest du starten? Du kannst das jederzeit unter <strong>Zuhause</strong> umschalten.
+        </p>
+        <div style="display:grid;gap:10px">
+          <label class="card" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:12px">
+            <input type="radio" name="onb-mode" value="shadow" checked style="width:auto;margin-top:3px">
+            <div>
+              <strong>Testbetrieb (Empfohlen)</strong>
+              <div class="muted" style="font-size:12px;margin-top:2px">
+                Beobachtet dein Zuhause und zeigt Empfehlungen, schaltet aber noch keine Geräte.
+              </div>
+            </div>
+          </label>
+          <label class="card" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:12px">
+            <input type="radio" name="onb-mode" value="live" style="width:auto;margin-top:3px">
+            <div>
+              <strong>Aktiv steuern</strong>
+              <div class="muted" style="font-size:12px;margin-top:2px">
+                Übernimmt direkt die automatische Optimierung (inkl. Netz- &amp; Hausanschlussschutz).
+              </div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div id="onb-status" class="muted" style="font-size:12px;margin-top:10px;min-height:16px"></div>
+    </div>
+    <div class="wiz-footer">
+      <button type="button" class="sm" id="onb-back-btn" style="display:none">← Zurück</button>
+      <div class="spacer"></div>
+      <button type="button" class="primary" id="onb-next-btn">Weiter →</button>
     </div>
   </div>
 </div>
@@ -1726,9 +2018,73 @@ function updateEnergyFlow(inputs, outputs) {
 }
 
 /* ═══════════════════════════════════════════════════
+   VIEW MODE (EINFACH vs. EXPERTE) & KLARTEXT
+═══════════════════════════════════════════════════ */
+var currentViewMode = localStorage.getItem("hems-view-mode") || "simple";
+var lastDashboardData = null;
+
+function applyViewMode(mode) {
+  currentViewMode = mode === "expert" ? "expert" : "simple";
+  localStorage.setItem("hems-view-mode", currentViewMode);
+  document.body.classList.toggle("view-simple", currentViewMode === "simple");
+  document.body.classList.toggle("view-expert", currentViewMode === "expert");
+  document.getElementById("view-btn-simple").classList.toggle("active", currentViewMode === "simple");
+  document.getElementById("view-btn-expert").classList.toggle("active", currentViewMode === "expert");
+
+  if (currentViewMode === "simple") {
+    var activeTabBtn = document.querySelector("nav.tabs button.active");
+    if (activeTabBtn && activeTabBtn.classList.contains("expert-only")) {
+      var liveBtn = document.querySelector('nav.tabs button[data-tab="live"]');
+      if (liveBtn) liveBtn.click();
+    }
+  }
+  if (lastDashboardData) updateStatusBar(lastDashboardData);
+}
+
+document.getElementById("view-btn-simple").addEventListener("click", function () { applyViewMode("simple"); });
+document.getElementById("view-btn-expert").addEventListener("click", function () { applyViewMode("expert"); });
+applyViewMode(currentViewMode);
+
+document.querySelectorAll("#wb-mode-pills button").forEach(function (btn) {
+  btn.addEventListener("click", async function () {
+    var mode = btn.dataset.wbmode;
+    document.querySelectorAll("#wb-mode-pills button").forEach(function (b) {
+      b.classList.toggle("selected", b === btn);
+    });
+    await fetch("api/control/wallbox_mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wallbox_mode: mode }),
+    });
+    await loadDashboard();
+  });
+});
+
+function friendlyModeLabel(mode) {
+  if (mode === "C_GRID_SUPPORTIVE") return "Optimal (Netzdienlich)";
+  if (mode === "B_MARKET_ORIENTED") return "Preisoptimiert";
+  if (mode === "A_BASELINE") return "Standard";
+  return mode || "–";
+}
+
+function friendlyStatusText(inputs, decision) {
+  if (!decision) return "Bereit · warte auf ersten Regelzyklus";
+  if (inputs.dso_14a_active) return "Netzbetreiber-Limit aktiv · Leistung wird geschützt";
+  var out = decision.outputs || {};
+  var pv = inputs.p_pv_w || 0;
+  var parts = [];
+  if (out.cmd_wallbox_w > 0) parts.push("Auto lädt (" + fmtW(out.cmd_wallbox_w) + ")");
+  if (out.cmd_battery_w > 50) parts.push("Speicher lädt");
+  else if (out.cmd_battery_w < -50) parts.push("Speicher versorgt Haus");
+  if (pv > 300 && parts.length === 0) parts.push("Sonnenstrom deckt Hausbedarf");
+  return parts.length ? parts.join(" · ") : "Alles im grünen Bereich";
+}
+
+/* ═══════════════════════════════════════════════════
    STATUS BAR
 ═══════════════════════════════════════════════════ */
 function updateStatusBar(data) {
+  lastDashboardData = data;
   var inputs   = data.live_state || {};
   var decision = data.last_decision;
 
@@ -1757,7 +2113,10 @@ function updateStatusBar(data) {
 
   // Last decision
   var sbDec = document.getElementById("sb-decision");
-  if (decision) {
+  if (currentViewMode === "simple") {
+    sbDec.textContent = friendlyStatusText(inputs, decision);
+    sbDec.style.color = active14a ? "var(--warn)" : "";
+  } else if (decision) {
     var prio = decision.derivation && decision.derivation.winning_priority;
     var out  = decision.outputs || {};
     sbDec.textContent = "P" + prio + " · " + (decision.trigger || "–") +
@@ -1773,15 +2132,21 @@ function updateStatusBar(data) {
   var stripe = document.getElementById("dry-stripe");
   if (data.dry_run) {
     stripe.className = "shadow";
-    stripe.textContent = "⚠ SHADOW-MODE AKTIV – kein reales Schalten";
+    stripe.textContent = currentViewMode === "simple"
+      ? "TESTBETRIEB – System beobachtet nur und schaltet noch keine Geräte"
+      : "⚠ SHADOW-MODE AKTIV – kein reales Schalten";
   } else {
     stripe.className = "live";
-    stripe.textContent = "▶ LIVE-BETRIEB – reale Aktoren aktiv";
+    stripe.textContent = currentViewMode === "simple"
+      ? "AKTIV – Automatische Energie-Steuerung läuft"
+      : "▶ LIVE-BETRIEB – reale Aktoren aktiv";
   }
 
   // Mode badge
   var hdrMode = document.getElementById("hdr-mode");
-  hdrMode.textContent = data.operating_mode || "–";
+  hdrMode.textContent = currentViewMode === "simple"
+    ? friendlyModeLabel(data.operating_mode)
+    : (data.operating_mode || "–");
 }
 
 /* ═══════════════════════════════════════════════════
@@ -1807,6 +2172,14 @@ async function loadDashboard() {
   document.getElementById("at-wb-s").textContent = wbBlocked
     ? "GESPERRT (§ 14a)" : (wb > 0 ? "Ladend" : (inputs.ev_connected ? "Bereit" : "Nicht angesteckt"));
   tileWb.className = "actor-tile " + (wbBlocked ? "blocked" : (wb > 0 ? "active" : ""));
+  document.getElementById("at-wb-why").textContent = wbBlocked
+    ? "Pausiert wegen Netzbetreiber-Limit."
+    : (wb > 0 ? "Lädt optimal nach Energieplan." : (inputs.ev_connected ? "Wartet auf günstigen Strom oder PV." : "Kein Fahrzeug angeschlossen."));
+
+  var curWbMode = data.wallbox_mode || "auto";
+  document.querySelectorAll("#wb-mode-pills button").forEach(function (btn) {
+    btn.classList.toggle("selected", btn.dataset.wbmode === curWbMode);
+  });
 
   var bat = out.cmd_battery_w;
   var soc = inputs.soc_battery_pct || 0;
@@ -1816,12 +2189,18 @@ async function loadDashboard() {
   document.getElementById("at-bat-s").textContent = "SoC " + fmt(soc, 1) + " %";
   document.getElementById("at-bat-bar").style.width = Math.min(100, soc) + "%";
   tileBat.className = "actor-tile " + (bat > 10 ? "active" : (bat < -10 ? "active" : ""));
+  document.getElementById("at-bat-why").textContent = bat > 50
+    ? "Speichert Überschuss oder günstigen Strom."
+    : (bat < -50 ? "Versorgt das Haus aus dem Speicher." : "Speicher im Bereitschaftsmodus.");
 
   var sg = out.cmd_heatpump_sg_ready;
   var tileHp = document.getElementById("tile-hp");
   document.getElementById("at-hp-v").textContent = sg ? sgLabel(sg) : "–";
   document.getElementById("at-hp-s").textContent = sg === 1 ? "Gesperrt" : (sg === 4 ? "Boost" : "");
   tileHp.className = "actor-tile " + (sg === 1 ? "blocked" : (sg >= 3 ? "active" : ""));
+  document.getElementById("at-hp-why").textContent = sg === 1
+    ? "Vorübergehend gedrosselt zum Netzschutz."
+    : (sg >= 3 ? "Nutzt günstigen Strom / Überschuss für Wärme." : "Läuft im normalen Komfortbereich.");
 
   // Energy flow
   updateEnergyFlow(inputs, out);
@@ -3057,6 +3436,255 @@ document.getElementById("wiz-adv-toggle").addEventListener("click", function() {
 });
 
 /* ═══════════════════════════════════════════════════
+   TAB 6: EINSTELLUNGEN (ZERO-YAML)
+═══════════════════════════════════════════════════ */
+async function loadSettings() {
+  var resp = await fetch("api/settings");
+  if (!resp.ok) return;
+  var s = await resp.json();
+  document.getElementById("set-pv-peak").value = s.pv_peak_w;
+  document.getElementById("set-house-fuse").value = s.house_fuse_limit_w;
+  document.getElementById("set-bat-cap").value = s.battery_capacity_wh;
+  document.getElementById("set-wb-max").value = s.wallbox_max_power_w;
+  document.getElementById("set-ev-soc").value = s.ev_target_soc_pct;
+  document.getElementById("set-hp-nom").value = s.heatpump_nominal_power_w;
+  document.getElementById("set-tariff-src").value = s.tariff_source;
+  document.getElementById("set-tariff-fees").value = s.tariff_grid_fees_ct_kwh;
+  document.getElementById("set-tariff-vat").value = s.tariff_vat_pct;
+  document.getElementById("set-tariff-entity").value = s.ha_tariff_entity_id || "";
+  document.getElementById("set-emhass-url").value = s.emhass_url;
+  document.getElementById("set-mpc-int").value = s.mpc_interval_s;
+  document.getElementById("set-14a-min").value = s.dso_14a_min_power_w;
+  document.getElementById("set-eeg-pct").value = s.eeg_feedin_limit_pct;
+  toggleTariffEntityVisibility();
+}
+
+function toggleTariffEntityVisibility() {
+  var src = document.getElementById("set-tariff-src").value;
+  document.getElementById("set-tariff-entity-wrap").style.display =
+    src === "ha_sensor" ? "block" : "none";
+}
+
+document.getElementById("set-tariff-src").addEventListener("change", toggleTariffEntityVisibility);
+
+document.getElementById("btn-save-settings").addEventListener("click", async function () {
+  var statusEl = document.getElementById("settings-save-status");
+  statusEl.textContent = "Speichere…";
+  statusEl.style.color = "var(--muted)";
+
+  var payload = {
+    pv_peak_w: Number(document.getElementById("set-pv-peak").value),
+    house_fuse_limit_w: Number(document.getElementById("set-house-fuse").value),
+    battery_capacity_wh: Number(document.getElementById("set-bat-cap").value),
+    wallbox_max_power_w: Number(document.getElementById("set-wb-max").value),
+    ev_target_soc_pct: Number(document.getElementById("set-ev-soc").value),
+    heatpump_nominal_power_w: Number(document.getElementById("set-hp-nom").value),
+    tariff_source: document.getElementById("set-tariff-src").value,
+    tariff_grid_fees_ct_kwh: Number(document.getElementById("set-tariff-fees").value),
+    tariff_vat_pct: Number(document.getElementById("set-tariff-vat").value),
+    ha_tariff_entity_id: document.getElementById("set-tariff-entity").value.trim() || null,
+    emhass_url: document.getElementById("set-emhass-url").value.trim(),
+    mpc_interval_s: Number(document.getElementById("set-mpc-int").value),
+    dso_14a_min_power_w: Number(document.getElementById("set-14a-min").value),
+    eeg_feedin_limit_pct: Number(document.getElementById("set-eeg-pct").value),
+  };
+
+  var resp = await fetch("api/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (resp.ok) {
+    statusEl.textContent = "✓ Einstellungen gespeichert und aktiv";
+    statusEl.style.color = "var(--ok)";
+  } else {
+    var err = await resp.json().catch(function () { return {}; });
+    statusEl.textContent = "✗ Fehler: " + (err.detail || resp.statusText);
+    statusEl.style.color = "var(--warn)";
+  }
+});
+
+/* ═══════════════════════════════════════════════════
+   ONBOARDING / STARTUP FLOW
+═══════════════════════════════════════════════════ */
+var onbStep = 1;
+var onbData = null;
+
+function setOnbStep(step) {
+  onbStep = step;
+  var labels = [
+    "Schritt 1 von 4 · Systemcheck",
+    "Schritt 2 von 4 · Dein Zuhause",
+    "Schritt 3 von 4 · Gefundene Geräte",
+    "Schritt 4 von 4 · Sicher starten",
+  ];
+  document.getElementById("onb-step-label").textContent = labels[step - 1] || "";
+  for (var i = 1; i <= 4; i++) {
+    document.getElementById("onb-p" + i).classList.toggle("active", i === step);
+  }
+  document.getElementById("onb-back-btn").style.display = step > 1 ? "" : "none";
+  document.getElementById("onb-next-btn").textContent = step === 4 ? "Fertig & Starten" : "Weiter →";
+  document.getElementById("onb-status").textContent = "";
+}
+
+function renderOnbChecks(status) {
+  var wrap = document.getElementById("onb-checks");
+  var haOk = !!status.ha_connected;
+  wrap.innerHTML =
+    '<div class="card" style="padding:12px;display:flex;justify-content:space-between;align-items:center">' +
+      '<div><strong>Home Assistant</strong><div class="muted" style="font-size:12px">' +
+      (haOk ? (status.ha_entity_count + " Entitäten verfügbar") : (status.ha_error || "Verbindung wird geprüft")) +
+      '</div></div>' +
+      '<span class="badge ' + (haOk ? "ok" : "warn") + '">' + (haOk ? "✓ Verbunden" : "⚠ Prüfen") + '</span>' +
+    '</div>' +
+    '<div class="card" style="padding:12px;display:flex;justify-content:space-between;align-items:center">' +
+      '<div><strong>Geräte-Erkennung</strong><div class="muted" style="font-size:12px">' +
+      (status.suggested_devices || []).length + ' passende Geräte erkannt</div></div>' +
+      '<span class="badge ok">✓ Bereit</span>' +
+    '</div>';
+}
+
+function renderOnbSuggestions(list) {
+  var wrap = document.getElementById("onb-suggestions");
+  if (!list || !list.length) {
+    wrap.innerHTML = '<div class="muted" style="font-size:12px;padding:12px">Keine neuen Geräte automatisch erkannt. Du kannst Geräte jederzeit später unter „Geräte“ hinzufügen.</div>';
+    return;
+  }
+  var icons = { wallbox: "🔌", battery: "🔋", heatpump: "♨️", appliance_cycle: "🧺", deferrable_load: "⏱", monitored_load: "👁" };
+  wrap.innerHTML = "";
+  list.forEach(function (s, idx) {
+    var row = document.createElement("label");
+    row.className = "card";
+    row.style.cssText = "display:flex;align-items:center;gap:10px;padding:10px;cursor:pointer";
+    var disabled = s.already_configured ? " disabled checked" : " checked";
+    row.innerHTML =
+      '<input type="checkbox" class="onb-dev-cb" data-idx="' + idx + '"' + disabled + ' style="width:auto">' +
+      '<div style="flex:1;min-width:0">' +
+        '<div><strong>' + (icons[s.category] || "📦") + " " + s.friendly_name + '</strong></div>' +
+        '<div class="muted" style="font-size:11px">' + (s.power_entity_id || s.state_entity_id || s.category) +
+        (s.current_value ? (" · aktuell " + s.current_value + (s.unit ? " " + s.unit : "")) : "") + '</div>' +
+      '</div>' +
+      (s.already_configured ? '<span class="badge ok">✓ Aktiv</span>' : '');
+    wrap.appendChild(row);
+  });
+}
+
+async function openOnboarding(force) {
+  var statusResp = await fetch("api/onboarding/status");
+  if (!statusResp.ok) return;
+  onbData = await statusResp.json();
+  if (!force && !onbData.needs_onboarding) return;
+
+  var setResp = await fetch("api/settings");
+  if (setResp.ok) {
+    var s = await setResp.json();
+    document.getElementById("onb-pv").value = s.pv_peak_w;
+    document.getElementById("onb-bat").value = s.battery_capacity_wh;
+    document.getElementById("onb-wb").value = s.wallbox_max_power_w;
+    document.getElementById("onb-hp").value = s.heatpump_nominal_power_w;
+    document.getElementById("onb-tariff").value = s.tariff_source;
+  }
+  renderOnbChecks(onbData);
+  renderOnbSuggestions(onbData.suggested_devices || []);
+  setOnbStep(1);
+  document.getElementById("onb-modal").style.display = "flex";
+}
+
+function closeOnboarding() {
+  document.getElementById("onb-modal").style.display = "none";
+}
+
+document.getElementById("btn-reopen-onboarding").addEventListener("click", function () {
+  openOnboarding(true);
+});
+
+document.getElementById("onb-skip-btn").addEventListener("click", async function () {
+  await fetch("api/onboarding/complete", { method: "POST" });
+  closeOnboarding();
+});
+
+document.getElementById("onb-back-btn").addEventListener("click", function () {
+  if (onbStep > 1) setOnbStep(onbStep - 1);
+});
+
+document.getElementById("onb-next-btn").addEventListener("click", async function () {
+  var statusEl = document.getElementById("onb-status");
+  if (onbStep === 1) {
+    setOnbStep(2);
+    return;
+  }
+  if (onbStep === 2) {
+    statusEl.textContent = "Speichere Hausdaten…";
+    var resp = await fetch("api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pv_peak_w: Number(document.getElementById("onb-pv").value || 0),
+        battery_capacity_wh: Number(document.getElementById("onb-bat").value || 0),
+        wallbox_max_power_w: Number(document.getElementById("onb-wb").value || 0),
+        heatpump_nominal_power_w: Number(document.getElementById("onb-hp").value || 0),
+        tariff_source: document.getElementById("onb-tariff").value,
+      }),
+    });
+    if (!resp.ok) {
+      statusEl.textContent = "Bitte gültige Zahlenwerte eingeben.";
+      statusEl.style.color = "var(--warn)";
+      return;
+    }
+    setOnbStep(3);
+    return;
+  }
+  if (onbStep === 3) {
+    var list = (onbData && onbData.suggested_devices) || [];
+    var cbs = document.querySelectorAll(".onb-dev-cb");
+    for (var i = 0; i < cbs.length; i++) {
+      var cb = cbs[i];
+      if (!cb.checked || cb.disabled) continue;
+      var s = list[Number(cb.dataset.idx)];
+      if (!s) continue;
+      var isCtrl = s.category !== "appliance_cycle" && s.category !== "monitored_load";
+      var devPayload = {
+        device_id: s.suggested_id,
+        name: s.friendly_name,
+        category: s.category,
+        is_controllable: isCtrl,
+        control_mode: s.category === "heatpump" ? "sg_ready" : (isCtrl ? "continuous_watt" : "none"),
+        enabled: true,
+        is_steuve_14a: s.category === "wallbox" || s.category === "battery" || s.category === "heatpump",
+        priority_rank: s.category === "wallbox" ? 10 : (s.category === "battery" ? 20 : 30),
+        min_power_w: s.category === "wallbox" ? 1380 : 0,
+        max_power_w: s.category === "wallbox" ? 11000 : 5000,
+        nominal_power_w: s.category === "wallbox" ? 11000 : 2500,
+        power_sensor_entity_id: s.power_entity_id || null,
+        soc_sensor_entity_id: s.soc_entity_id || null,
+        state_entity_id: s.state_entity_id || null,
+        transport: isCtrl ? "mqtt" : "none",
+        mqtt_command_topic: isCtrl ? ("hems/cmd/" + s.suggested_id) : null,
+      };
+      await fetch("api/devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(devPayload),
+      });
+    }
+    setOnbStep(4);
+    return;
+  }
+  if (onbStep === 4) {
+    var modeChoice = document.querySelector('input[name="onb-mode"]:checked');
+    var dryRun = !modeChoice || modeChoice.value !== "live";
+    await fetch("api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dry_run: dryRun }),
+    });
+    await fetch("api/onboarding/complete", { method: "POST" });
+    closeOnboarding();
+    await loadAll();
+  }
+});
+
+/* ═══════════════════════════════════════════════════
    BOOT
 ═══════════════════════════════════════════════════ */
 async function loadAll() {
@@ -3067,7 +3695,9 @@ async function loadAll() {
     await loadPatterns();
     await loadMlStatus();
     await loadDevices();
+    await loadSettings();
     await loadAudit();
+    await openOnboarding(false);
   } catch (err) {
     document.getElementById("sb-decision").textContent = "API nicht erreichbar";
     console.error(err);

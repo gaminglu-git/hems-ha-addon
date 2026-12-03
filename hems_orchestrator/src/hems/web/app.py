@@ -18,10 +18,19 @@ from typing import Any
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.background import BackgroundTask
 
-from hems.config import AppConfig, OperatingMode
+from hems.config import (
+    USER_EDITABLE_CONFIG_FIELDS,
+    AppConfig,
+    OperatingMode,
+    UiState,
+    WallboxChargeMode,
+    load_ui_state,
+    save_runtime_options,
+    save_ui_state,
+)
 from hems.control.device_registry import ControllableDevice, DeviceRegistry
 from hems.control.scheduler import ControlScheduler
 from hems.forecast.appliance_forecaster import ForecastManager, SystemForecastReport
@@ -30,6 +39,7 @@ from hems.forecast.washdata_adapter import discover_washdata_appliances
 from hems.forecast_ml.manager import ForecastMLManager
 from hems.io.ha_core_client import HaCoreClient
 from hems.logging.sqlite_store import SqliteAuditStore
+from hems.web.discovery import suggest_ha_devices
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +67,12 @@ class EnabledRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool
+
+
+class WallboxModeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    wallbox_mode: WallboxChargeMode
 
 
 def create_app(
@@ -102,6 +118,8 @@ def create_app(
             "version": ADDON_VERSION,
             "operating_mode": state.operating_mode.value,
             "dry_run": state.dry_run,
+            "wallbox_mode": state.wallbox_mode.value,
+            "ev_target_soc_pct": state.ev_target_soc_pct,
             "live_state": state.inputs.model_dump(mode="json") if state.inputs else None,
             "last_decision": last.model_dump(mode="json") if last is not None else None,
             "active_devices": sum(1 for device in devices if device.enabled),
@@ -111,18 +129,93 @@ def create_app(
 
     @app.post("/api/control/mode")
     async def set_mode(request: ModeRequest) -> dict[str, str]:
+        await asyncio.to_thread(save_runtime_options, config, {"operating_mode": request.mode})
         scheduler.set_operating_mode(request.mode)
         logger.info("Operating mode switched to %s via API", request.mode.value)
         return {"status": "ok", "mode": request.mode.value}
 
     @app.post("/api/control/dry_run")
     async def set_dry_run(request: DryRunRequest) -> dict[str, Any]:
+        await asyncio.to_thread(save_runtime_options, config, {"dry_run": request.dry_run})
         scheduler.set_dry_run(request.dry_run)
         if request.dry_run:
             logger.info("Shadow-Mode (dry_run=True) activated via API")
         else:
             logger.warning("Shadow-Mode DEACTIVATED via API - real actuators may be commanded")
         return {"status": "ok", "dry_run": request.dry_run}
+
+    @app.post("/api/control/wallbox_mode")
+    async def set_wallbox_mode(request: WallboxModeRequest) -> dict[str, str]:
+        scheduler.set_wallbox_mode(request.wallbox_mode)
+        logger.info("Wallbox mode switched to %s via API", request.wallbox_mode.value)
+        return {"status": "ok", "wallbox_mode": request.wallbox_mode.value}
+
+    @app.get("/api/settings")
+    async def get_settings() -> dict[str, Any]:
+        dumped = config.model_dump(mode="json")
+        return {k: dumped[k] for k in sorted(USER_EDITABLE_CONFIG_FIELDS)}
+
+    @app.patch("/api/settings")
+    async def patch_settings(request: Request) -> dict[str, Any]:
+        payload = await request.json()
+        if not isinstance(payload, dict) or not payload:
+            return JSONResponse(  # type: ignore[return-value]
+                status_code=400,
+                content={"detail": "Settings update must be a non-empty JSON object"},
+            )
+        try:
+            await asyncio.to_thread(save_runtime_options, config, payload)
+        except (ValueError, ValidationError) as exc:
+            return JSONResponse(  # type: ignore[return-value]
+                status_code=422,
+                content={"detail": str(exc)},
+            )
+        if "operating_mode" in payload:
+            scheduler.set_operating_mode(config.operating_mode)
+        if "dry_run" in payload:
+            scheduler.set_dry_run(config.dry_run)
+        if "ev_target_soc_pct" in payload:
+            scheduler.set_ev_target_soc(config.ev_target_soc_pct)
+        dumped = config.model_dump(mode="json")
+        return {k: dumped[k] for k in sorted(USER_EDITABLE_CONFIG_FIELDS)}
+
+    @app.get("/api/onboarding/status")
+    async def onboarding_status() -> dict[str, Any]:
+        ui_state = await asyncio.to_thread(load_ui_state, config.data_dir)
+        devices = await device_registry.list_devices()
+        ha_connected = False
+        ha_error: str | None = None
+        states = []
+        try:
+            if hasattr(ha_client, "get_connection_status"):
+                conn = await ha_client.get_connection_status()
+                ha_connected = bool(conn.connected and conn.auth_ok)
+                ha_error = conn.last_error
+            else:
+                ha_connected = True
+            states = await ha_client.get_states()
+        except Exception as exc:
+            logger.warning("Onboarding HA check failed: %s", exc)
+            ha_connected = False
+            ha_error = str(exc)
+
+        suggestions = suggest_ha_devices(states, devices) if states else []
+        return {
+            "onboarding_completed": ui_state.onboarding_completed,
+            "needs_onboarding": not ui_state.onboarding_completed,
+            "ha_connected": ha_connected,
+            "ha_error": ha_error,
+            "ha_entity_count": len(states),
+            "device_count": len(devices),
+            "suggested_devices": [s.model_dump(mode="json") for s in suggestions],
+        }
+
+    @app.post("/api/onboarding/complete")
+    async def complete_onboarding() -> dict[str, Any]:
+        saved = await asyncio.to_thread(
+            save_ui_state, config.data_dir, UiState(onboarding_completed=True)
+        )
+        return {"status": "ok", "onboarding_completed": saved.onboarding_completed}
 
     @app.get("/api/devices")
     async def list_devices() -> list[ControllableDevice]:
