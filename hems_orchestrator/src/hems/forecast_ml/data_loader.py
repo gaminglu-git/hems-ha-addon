@@ -90,7 +90,10 @@ def _default_connector(url: str) -> AbstractAsyncContextManager[WsConnection]:
     """Echte ``websockets``-Verbindung (lazy import, damit Tests sie nicht brauchen)."""
     import websockets
 
-    return cast(AbstractAsyncContextManager[WsConnection], websockets.connect(url))
+    return cast(
+        AbstractAsyncContextManager[WsConnection],
+        websockets.connect(url, max_size=32 * 1024 * 1024),
+    )
 
 
 def _ws_url_from_http(base_url: str) -> str:
@@ -108,7 +111,9 @@ class HaWebSocketClient:
 
     def __init__(self, config: AppConfig, connector: WsConnector | None = None) -> None:
         self._url = _ws_url_from_http(config.ha_api_url)
-        self._token = config.ha_token or os.environ.get("SUPERVISOR_TOKEN", "")
+        self._token = (config.ha_token or "").strip() or os.environ.get(
+            "SUPERVISOR_TOKEN", ""
+        ).strip()
         self._connector: WsConnector = connector or _default_connector
         self._conn: WsConnection | None = None
         self._lock = asyncio.Lock()
@@ -249,6 +254,7 @@ class DataLoader:
                 "start_time": start_utc.isoformat(),
                 "end_time": (end_utc or datetime.now(UTC)).isoformat(),
                 "entity_ids": [entity.entity_id],
+                "no_attributes": True,
             }
         )
         points: list[SeriesPoint] = []
