@@ -228,3 +228,29 @@ def test_extra_fields_forbidden_on_series_point() -> None:
 
     with pytest.raises(ValidationError):
         SeriesPoint(timestamp_utc=datetime(2024, 1, 1, tzinfo=UTC), value=1.0, extra=2)
+
+
+async def test_history_during_period_dict_compact_format() -> None:
+    """HA WebSocket liefert history/history_during_period als Dict mit s/lu."""
+    ws = _FakeWs(
+        responses=[
+            {
+                "id": 1,
+                "success": True,
+                "result": {
+                    "sensor.pv": [
+                        {"s": "1234.5", "lu": 1733219000.0},
+                        {"s": "unknown", "lu": 1733219060.0},
+                        {"s": "1500.0", "lu": 1733219120.0},
+                    ]
+                },
+            }
+        ]
+    )
+    client = HaWebSocketClient(_config(), connector=_make_connector(ws))
+    loader = DataLoader(client)
+    entity = ForecastEntityConfig(entity_id="sensor.pv", device_class="pv_generation")
+    series = await loader.load_history(entity, datetime(2024, 1, 1, tzinfo=UTC))
+    assert len(series.points) == 2
+    assert series.points[0].value == 1234.5
+    assert series.points[1].value == 1500.0

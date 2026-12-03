@@ -258,17 +258,26 @@ class DataLoader:
             }
         )
         points: list[SeriesPoint] = []
-        groups = result if isinstance(result, list) else []
+        if isinstance(result, dict):
+            raw_list = result.get(entity.entity_id, [])
+            groups: list[Any] = [raw_list] if isinstance(raw_list, list) else []
+        elif isinstance(result, list):
+            groups = result
+        else:
+            groups = []
         for group in groups:
             for raw in group if isinstance(group, list) else []:
                 if not isinstance(raw, dict):
                     continue
-                value = raw.get("state")
-                start = raw.get("last_changed") or raw.get("last_updated")
+                value = raw.get("state") if "state" in raw else raw.get("s")
+                start = raw.get("last_changed") or raw.get("last_updated") or raw.get("lu")
                 if start is None or value in (None, "unknown", "unavailable"):
                     continue
                 try:
-                    ts = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+                    if isinstance(start, (int, float)):
+                        ts = datetime.fromtimestamp(float(start), tz=UTC)
+                    else:
+                        ts = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
                     number = float(value)
                 except (ValueError, TypeError):
                     continue
