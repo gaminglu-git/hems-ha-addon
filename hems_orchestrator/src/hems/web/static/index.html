@@ -1111,6 +1111,7 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       <div class="panel-header">
         <h2>ML-Prognosegüte (forecast_ml)</h2>
         <div class="row">
+          <button type="button" class="sm primary" id="ml-retrain-btn">▶ ML jetzt trainieren</button>
           <button type="button" class="sm" id="ml-refresh-btn">↺ Aktualisieren</button>
           <button type="button" class="sm primary" id="ml-export-btn">↓ ML-Report (JSON)</button>
         </div>
@@ -2174,6 +2175,26 @@ async function loadMlStatus() {
 }
 
 document.getElementById("ml-refresh-btn").addEventListener("click", loadMlStatus);
+document.getElementById("ml-retrain-btn").addEventListener("click", async function () {
+  var info = document.getElementById("ml-status-info");
+  var btn = this;
+  btn.disabled = true;
+  info.textContent = "Trainiere ML-Modelle aus HA-Historie…";
+  try {
+    var resp = await fetch("api/ml/retrain", { method: "POST" });
+    if (!resp.ok) {
+      info.textContent = "ML-Training fehlgeschlagen (" + resp.status + ").";
+      return;
+    }
+    var res = await resp.json();
+    await loadMlStatus();
+    info.textContent = "Training abgeschlossen: " + res.trained_entities + " Entität(en), " + res.slot_count + " Slots.";
+  } catch (err) {
+    info.textContent = "ML-Training fehlgeschlagen.";
+  } finally {
+    btn.disabled = false;
+  }
+});
 document.getElementById("ml-export-btn").addEventListener("click", function () {
   triggerAuditDownload("api/ml/export", "hems_ml_report.json");
 });
@@ -2467,7 +2488,9 @@ document.getElementById("retrain-btn").addEventListener("click", async function 
   var status = document.getElementById("retrain-status");
   status.textContent = "Analysiere HA-Historie…";
   var result = await (await fetch("api/patterns/retrain", { method: "POST" })).json();
-  status.textContent = result.patterns_found + " Muster erkannt.";
+  status.textContent = result.patterns_found > 0
+    ? (result.patterns_found + " Muster erkannt.")
+    : "0 Muster erkannt (benötigt mind. 3–5 Tage mit wiederkehrender Schaltzeit ±30 min in den letzten 14 Tagen).";
   currentReport = null;
   await loadForecasts();
   await loadPatterns();

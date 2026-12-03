@@ -417,6 +417,8 @@ async def test_ml_status_and_export_endpoints(env: _Env) -> None:
     assert status == {"enabled": False, "entities": []}
     export_404 = await env.client.get("/api/ml/export")
     assert export_404.status_code == 404
+    retrain_404 = await env.client.post("/api/ml/retrain")
+    assert retrain_404.status_code == 404
 
     # App with active ForecastMLManager stub
     from hems.forecast_ml.config import ForecastDeviceClass
@@ -424,6 +426,11 @@ async def test_ml_status_and_export_endpoints(env: _Env) -> None:
 
     class _FakeMlManager:
         enabled = True
+        retrain_called = False
+
+        async def forecast_cycle(self, *, train: bool = False) -> Any:
+            self.retrain_called = train
+            return None
 
         def get_results(self) -> list[ForecastResult]:
             return [
@@ -470,6 +477,10 @@ async def test_ml_status_and_export_endpoints(env: _Env) -> None:
         exp = await client.get("/api/ml/export")
         assert exp.status_code == 200
         assert exp.json()["results"][0]["entity_id"] == "sensor.pv"
+
+        ret = await client.post("/api/ml/retrain")
+        assert ret.status_code == 200
+        assert ret.json()["trained_entities"] == 1
 
 
 async def test_ha_status_endpoint_and_401_fallback(

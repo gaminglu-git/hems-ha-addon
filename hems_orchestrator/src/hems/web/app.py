@@ -250,6 +250,21 @@ def create_app(
             headers={"Content-Disposition": 'attachment; filename="hems_ml_report.json"'},
         )
 
+    @app.post("/api/ml/retrain")
+    async def ml_retrain() -> dict[str, Any]:
+        if forecast_ml is None or not forecast_ml.enabled:
+            return JSONResponse(  # type: ignore[return-value]
+                status_code=404,
+                content={"detail": "forecast_ml is disabled"},
+            )
+        report = await forecast_ml.forecast_cycle(train=True)
+        results = forecast_ml.get_results()
+        return {
+            "status": "ok",
+            "trained_entities": len(results),
+            "slot_count": len(report.slots) if report is not None else 0,
+        }
+
     @app.get("/api/audit")
     async def list_audit(
         limit: int = Query(default=25, ge=1, le=200),
