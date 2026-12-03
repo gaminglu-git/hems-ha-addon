@@ -50,7 +50,7 @@ _ALLOWED_INGRESS_HOSTS = frozenset({"172.30.32.2", "127.0.0.1", "::1", "testclie
 
 # Wird im Dashboard angezeigt, damit sofort erkennbar ist, welche Add-on-Version
 # wirklich läuft (diagnostisch bei Update-/Cache-Problemen).
-ADDON_VERSION = "0.2.20"
+ADDON_VERSION = "0.2.21"
 
 
 class ModeRequest(BaseModel):

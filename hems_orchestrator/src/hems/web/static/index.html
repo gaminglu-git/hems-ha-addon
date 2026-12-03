@@ -936,7 +936,8 @@ body.view-expert .simple-only { display: none !important; }
           <!-- Central HEMS Bus -->
           <circle cx="340" cy="144" r="26" fill="var(--surface3)" stroke="var(--accent)" stroke-width="2"/>
           <text x="340" y="142" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text)">HEMS</text>
-          <text x="340" y="153" text-anchor="middle" font-size="9" fill="var(--muted)">BUS</text>
+          <text x="340" y="153" text-anchor="middle" font-size="9" fill="var(--muted)" class="expert-only">BUS</text>
+          <text x="340" y="153" text-anchor="middle" font-size="9" fill="var(--muted)" class="simple-only">Zuhause</text>
 
           <!-- PV (top-left) -->
           <rect x="16" y="18" width="134" height="68" rx="12" fill="var(--surface2)" stroke="var(--border)" stroke-width="1.5" id="fl-pv-box"/>
@@ -991,7 +992,13 @@ body.view-expert .simple-only { display: none !important; }
         <div class="bal-kpis">
           <div class="bal-kpi"><div class="bk-l">Autarkiegrad (aktuell)</div><div class="bk-v text-ok" id="bk-autarky">– %</div></div>
           <div class="bal-kpi"><div class="bk-l">Eigenverbrauch (PV)</div><div class="bk-v" style="color:var(--accent)" id="bk-selfuse">– %</div></div>
-          <div class="bal-kpi"><div class="bk-l">Gesamtlast Haushalt + SteuVE</div><div class="bk-v" id="bk-load">– W</div></div>
+          <div class="bal-kpi">
+            <div class="bk-l">
+              <span class="simple-only">Gesamtverbrauch Zuhause</span>
+              <span class="expert-only">Gesamtlast Haushalt + SteuVE</span>
+            </div>
+            <div class="bk-v" id="bk-load">– W</div>
+          </div>
         </div>
       </div>
     </div>
@@ -1306,14 +1313,17 @@ body.view-expert .simple-only { display: none !important; }
     <!-- WashData-Erkennung -->
     <div class="panel">
       <div class="panel-header">
-        <h2>WashData-Erkennung</h2>
+        <h2>
+          <span class="simple-only">Haushaltsgeräte-Erkennung</span>
+          <span class="expert-only">WashData-Erkennung</span>
+        </h2>
         <button type="button" class="sm" id="sync-washdata">↺ Synchronisieren</button>
       </div>
-      <div id="washdata-banner" class="muted" style="font-size:13px">Keine WashData-Geräte erkannt.</div>
+      <div id="washdata-banner" class="muted" style="font-size:13px">Keine Haushaltsgeräte erkannt.</div>
     </div>
 
     <!-- HA-Klassen-Explorer (1-Klick-Import) -->
-    <div class="panel">
+    <div class="panel expert-only">
       <div class="panel-header">
         <h2>Home-Assistant-Geräte &amp; Verbraucherklassen</h2>
         <span class="badge" id="ha-disc-count">0</span>
@@ -1634,7 +1644,7 @@ body.view-expert .simple-only { display: none !important; }
         </div>
 
         <!-- Steuerbar: Transport + Topic -->
-        <div id="wiz-ctrl-fields">
+        <div id="wiz-ctrl-fields" class="expert-only">
           <div class="wiz-field">
             <label for="wf-transport">Übertragungsweg</label>
             <select id="wf-transport">
@@ -1669,7 +1679,7 @@ body.view-expert .simple-only { display: none !important; }
         </div>
 
         <!-- § 14a -->
-        <div class="wiz-field" id="wf-14a-wrap">
+        <div class="wiz-field expert-only" id="wf-14a-wrap">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px">
             <input id="wf-14a" type="checkbox" style="width:auto">
             Als § 14a SteuVE einstufen
@@ -1858,11 +1868,19 @@ function fmtW(val) {
 }
 
 function sgLabel(sg) {
+  var key = String(sg || "").toUpperCase();
+  if (currentViewMode === "simple") {
+    var simpleMap = {
+      "1": "Gesperrt", "2": "Normal", "3": "Komfort", "4": "Boost",
+      BLOCKED: "Gesperrt", NORMAL: "Normal", RECOMMENDED: "Komfort", FORCED: "Boost", BOOST: "Boost"
+    };
+    return simpleMap[key] || "–";
+  }
   var map = {
-    1: "SG 1 – Sperre", 2: "SG 2 – Normal", 3: "SG 3 – Empfehlung", 4: "SG 4 – Boost",
-    BLOCKED: "SG 1 – Sperre", NORMAL: "SG 2 – Normal", RECOMMENDED: "SG 3 – Empfehlung", BOOST: "SG 4 – Boost"
+    "1": "SG 1 – Sperre", "2": "SG 2 – Normal", "3": "SG 3 – Empfehlung", "4": "SG 4 – Boost",
+    BLOCKED: "SG 1 – Sperre", NORMAL: "SG 2 – Normal", RECOMMENDED: "SG 3 – Empfehlung", FORCED: "SG 4 – Boost", BOOST: "SG 4 – Boost"
   };
-  return map[sg] || ("SG " + sg);
+  return map[key] || ("SG " + sg);
 }
 
 /* ═══════════════════════════════════════════════════
@@ -2209,7 +2227,8 @@ async function loadDashboard() {
   var wbBlocked = !!(inputs.dso_14a_active && wb === 0);
   document.getElementById("at-wb-v").textContent = fmtW(wb);
   document.getElementById("at-wb-s").textContent = wbBlocked
-    ? "GESPERRT (§ 14a)" : (wb > 0 ? "Ladend" : (inputs.ev_connected ? "Bereit" : "Nicht angesteckt"));
+    ? (currentViewMode === "simple" ? "Pausiert (Netzschutz)" : "GESPERRT (§ 14a)")
+    : (wb > 0 ? "Ladend" : (inputs.ev_connected ? "Bereit" : "Nicht angesteckt"));
   tileWb.className = "actor-tile " + (wbBlocked ? "blocked" : (wb > 0 ? "active" : ""));
   document.getElementById("at-wb-why").textContent = wbBlocked
     ? "Pausiert wegen Netzbetreiber-Limit."
@@ -2798,7 +2817,7 @@ async function loadDevices() {
     var badges = '<span class="badge ' + (d.is_controllable ? "info" : "") + '">' +
       (d.is_controllable ? "Steuerbar" : "Nur-Überwachung") + "</span> " +
       '<span class="badge">' + d.category + "</span> " +
-      (d.is_steuve_14a ? '<span class="badge crit">§ 14a SteuVE</span> ' : "") +
+      (d.is_steuve_14a ? '<span class="badge crit expert-only">§ 14a SteuVE</span> ' : "") +
       (d.enabled ? "" : '<span class="badge">Deaktiviert</span>');
     var transport = d.mqtt_command_topic
       ? "MQTT: " + d.mqtt_command_topic
@@ -2806,10 +2825,11 @@ async function loadDevices() {
     card.innerHTML =
       '<div class="dc-info">' +
         '<div class="dc-name">' + icon + " " + d.name + "</div>" +
-        '<div class="dc-id muted">' + d.device_id + "</div>" +
+        '<div class="dc-id muted expert-only">' + d.device_id + "</div>" +
         '<div class="dc-badges">' + badges + "</div>" +
-        '<div class="dc-meta">' + d.min_power_w + " – " + d.max_power_w + " W · Rang " + d.priority_rank +
-        (d.is_controllable ? " · " + transport : "") + "</div>" +
+        '<div class="dc-meta">' + d.min_power_w + " – " + d.max_power_w + " W" +
+        '<span class="expert-only"> · Rang ' + d.priority_rank +
+        (d.is_controllable ? " · " + transport : "") + "</span></div>" +
       "</div>" +
       '<div class="dc-actions"></div>';
     var actions = card.querySelector(".dc-actions");
