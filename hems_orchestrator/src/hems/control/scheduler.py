@@ -14,7 +14,13 @@ from datetime import datetime
 
 import aiomqtt
 
-from hems.config import AppConfig, OperatingMode, WallboxChargeMode
+from hems.config import (
+    AppConfig,
+    BatteryControlMode,
+    HeatpumpControlMode,
+    OperatingMode,
+    WallboxChargeMode,
+)
 from hems.control.cascade import evaluate_cascade
 from hems.control.device_registry import DeviceCommandDispatcher, DeviceRegistry
 from hems.forecast.appliance_forecaster import ForecastManager
@@ -29,6 +35,7 @@ from hems.models import (
     ControlOutputs,
     DecisionDerivation,
     DecisionTraceRecord,
+    ProposedSetpoints,
     SystemInputs,
     TriggerReason,
 )
@@ -145,6 +152,16 @@ class ControlScheduler:
         self._state.wallbox_mode = mode
         self._schedule_state_publish()
 
+    def set_battery_mode(self, mode: BatteryControlMode) -> None:
+        """Setzt den bidirektionalen Speicher-Modus und publiziert den Zustand."""
+        self._state.battery_mode = mode
+        self._schedule_state_publish()
+
+    def set_heatpump_mode(self, mode: HeatpumpControlMode) -> None:
+        """Setzt den bidirektionalen Wärmepumpen-Modus und publiziert den Zustand."""
+        self._state.heatpump_mode = mode
+        self._schedule_state_publish()
+
     def set_ev_target_soc(self, soc_pct: float) -> None:
         """Setzt den E-Auto-Ziel-SoC und publiziert den Zustand."""
         self._state.ev_target_soc_pct = soc_pct
@@ -239,14 +256,49 @@ class ControlScheduler:
                         )
                     }
                 )
-        # Setpoint-Alter in der Zeitquelle der Uhr (RealClock: Echtzeit, HIL: virtuell).
+        effective_emhass = self._emhass_result
         setpoint_age_s = (
             (self._clock.now_utc() - self._emhass_time_utc).total_seconds()
             if self._emhass_time_utc is not None
             else None
         )
+
+        bat_mode = self._state.battery_mode
+        if bat_mode == BatteryControlMode.HOLD:
+            effective_config = effective_config.model_copy(
+                update={"battery_max_discharge_w": 0.0}
+            )
+        elif bat_mode == BatteryControlMode.CHARGE:
+            effective_config = effective_config.model_copy(
+                update={"battery_max_discharge_w": 0.0}
+            )
+            base_sp = (
+                effective_emhass.setpoints
+                if effective_emhass is not None and effective_emhass.setpoints is not None
+                else ProposedSetpoints(wallbox_w=0.0, battery_w=0.0, heatpump_w=0.0)
+            )
+            effective_emhass = EmhassResult(
+                status="ok",
+                solve_ms=0,
+                setpoints=base_sp.model_copy(
+                    update={"battery_w": effective_config.battery_max_charge_w}
+                ),
+                runtimeparams_hash="battery_charge_override",
+            )
+            setpoint_age_s = 0.0
+
+        hp_mode = self._state.heatpump_mode
+        if hp_mode == HeatpumpControlMode.BOOST:
+            effective_inputs = effective_inputs.model_copy(
+                update={"t_buffer_c": effective_config.heatpump_temp_min_c - 1.0}
+            )
+        elif hp_mode == HeatpumpControlMode.ECO:
+            effective_inputs = effective_inputs.model_copy(
+                update={"t_buffer_c": effective_config.heatpump_temp_max_c}
+            )
+
         outputs, derivation, trigger = evaluate_cascade(
-            effective_inputs, effective_config, self._emhass_result, setpoint_age_s
+            effective_inputs, effective_config, effective_emhass, setpoint_age_s
         )
         self.last_outputs = outputs
 

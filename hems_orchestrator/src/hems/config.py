@@ -35,6 +35,22 @@ class WallboxChargeMode(str, Enum):
     PAUSE = "pause"
 
 
+class BatteryControlMode(str, Enum):
+    """Bidirektional steuerbarer Speicher-Modus (HA & Web-UI)."""
+
+    AUTO = "auto"
+    HOLD = "hold"
+    CHARGE = "charge"
+
+
+class HeatpumpControlMode(str, Enum):
+    """Bidirektional steuerbarer Wärmepumpen-Modus (HA & Web-UI)."""
+
+    AUTO = "auto"
+    BOOST = "boost"
+    ECO = "eco"
+
+
 class AppConfig(BaseModel):
     """Vollständige Add-on-Konfiguration; spiegelt exakt ``config.yaml -> options``."""
 

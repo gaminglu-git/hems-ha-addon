@@ -17,7 +17,13 @@ import aiomqtt
 import httpx
 from pydantic import BaseModel, ConfigDict
 
-from hems.config import AppConfig, OperatingMode, WallboxChargeMode
+from hems.config import (
+    AppConfig,
+    BatteryControlMode,
+    HeatpumpControlMode,
+    OperatingMode,
+    WallboxChargeMode,
+)
 from hems.models import ControlOutputs, DecisionTraceRecord, SystemInputs
 
 logger = logging.getLogger(__name__)
@@ -81,6 +87,8 @@ def subscribed_topics(prefix: str) -> list[str]:
 def bidirectional_control_topics(prefix: str) -> list[str]:
     return [
         f"{prefix}/control/wallbox_mode",
+        f"{prefix}/control/battery_mode",
+        f"{prefix}/control/heatpump_mode",
         f"{prefix}/control/ev_target_soc_pct",
     ]
 
@@ -103,6 +111,8 @@ class LiveState:
         self.operating_mode: OperatingMode = config.operating_mode
         self.dry_run: bool = config.dry_run
         self.wallbox_mode: WallboxChargeMode = WallboxChargeMode.AUTO
+        self.battery_mode: BatteryControlMode = BatteryControlMode.AUTO
+        self.heatpump_mode: HeatpumpControlMode = HeatpumpControlMode.AUTO
         self.ev_target_soc_pct: float = config.ev_target_soc_pct
         self._pending_dso: dict[str, Any] | None = None
 
@@ -174,6 +184,18 @@ def handle_message(
                 scheduler.set_wallbox_mode(wb_mode)
             else:
                 state.wallbox_mode = wb_mode
+        elif topic == f"{prefix}/control/battery_mode":
+            bat_mode = BatteryControlMode(payload.decode("utf-8").strip().lower())
+            if scheduler is not None:
+                scheduler.set_battery_mode(bat_mode)
+            else:
+                state.battery_mode = bat_mode
+        elif topic == f"{prefix}/control/heatpump_mode":
+            hp_mode = HeatpumpControlMode(payload.decode("utf-8").strip().lower())
+            if scheduler is not None:
+                scheduler.set_heatpump_mode(hp_mode)
+            else:
+                state.heatpump_mode = hp_mode
         elif topic == f"{prefix}/control/ev_target_soc_pct":
             soc_val = float(payload.decode("utf-8").strip())
             if not 10.0 <= soc_val <= 100.0:
@@ -240,6 +262,30 @@ def build_ha_discovery_configs(prefix: str) -> list[tuple[str, str]]:
             },
         ),
         (
+            "homeassistant/select/hems_orchestrator/battery_mode/config",
+            {
+                "name": "HEMS Speicher Modus",
+                "unique_id": "hems_orchestrator_battery_mode",
+                "command_topic": f"{prefix}/control/battery_mode",
+                "state_topic": f"{prefix}/status/battery_mode",
+                "options": [m.value for m in BatteryControlMode],
+                "icon": "mdi:battery-sync",
+                "device": device_block,
+            },
+        ),
+        (
+            "homeassistant/select/hems_orchestrator/heatpump_mode/config",
+            {
+                "name": "HEMS Wärmepumpe Modus",
+                "unique_id": "hems_orchestrator_heatpump_mode",
+                "command_topic": f"{prefix}/control/heatpump_mode",
+                "state_topic": f"{prefix}/status/heatpump_mode",
+                "options": [m.value for m in HeatpumpControlMode],
+                "icon": "mdi:heat-pump",
+                "device": device_block,
+            },
+        ),
+        (
             "homeassistant/number/hems_orchestrator/ev_target_soc/config",
             {
                 "name": "HEMS E-Auto Ziel-SoC",
@@ -270,6 +316,12 @@ async def publish_control_states(
     )
     await client.publish(
         f"{prefix}/status/wallbox_mode", state.wallbox_mode.value, retain=True
+    )
+    await client.publish(
+        f"{prefix}/status/battery_mode", state.battery_mode.value, retain=True
+    )
+    await client.publish(
+        f"{prefix}/status/heatpump_mode", state.heatpump_mode.value, retain=True
     )
     await client.publish(
         f"{prefix}/status/ev_target_soc_pct", str(round(state.ev_target_soc_pct, 1)), retain=True

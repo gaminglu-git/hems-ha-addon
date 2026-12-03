@@ -24,6 +24,8 @@ from starlette.background import BackgroundTask
 from hems.config import (
     USER_EDITABLE_CONFIG_FIELDS,
     AppConfig,
+    BatteryControlMode,
+    HeatpumpControlMode,
     OperatingMode,
     UiState,
     WallboxChargeMode,
@@ -48,7 +50,7 @@ _ALLOWED_INGRESS_HOSTS = frozenset({"172.30.32.2", "127.0.0.1", "::1", "testclie
 
 # Wird im Dashboard angezeigt, damit sofort erkennbar ist, welche Add-on-Version
 # wirklich läuft (diagnostisch bei Update-/Cache-Problemen).
-ADDON_VERSION = "0.2.19"
+ADDON_VERSION = "0.2.20"
 
 
 class ModeRequest(BaseModel):
@@ -73,6 +75,18 @@ class WallboxModeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     wallbox_mode: WallboxChargeMode
+
+
+class BatteryModeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    battery_mode: BatteryControlMode
+
+
+class HeatpumpModeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    heatpump_mode: HeatpumpControlMode
 
 
 def create_app(
@@ -119,6 +133,8 @@ def create_app(
             "operating_mode": state.operating_mode.value,
             "dry_run": state.dry_run,
             "wallbox_mode": state.wallbox_mode.value,
+            "battery_mode": state.battery_mode.value,
+            "heatpump_mode": state.heatpump_mode.value,
             "ev_target_soc_pct": state.ev_target_soc_pct,
             "live_state": state.inputs.model_dump(mode="json") if state.inputs else None,
             "last_decision": last.model_dump(mode="json") if last is not None else None,
@@ -149,6 +165,18 @@ def create_app(
         scheduler.set_wallbox_mode(request.wallbox_mode)
         logger.info("Wallbox mode switched to %s via API", request.wallbox_mode.value)
         return {"status": "ok", "wallbox_mode": request.wallbox_mode.value}
+
+    @app.post("/api/control/battery_mode")
+    async def set_battery_mode(request: BatteryModeRequest) -> dict[str, str]:
+        scheduler.set_battery_mode(request.battery_mode)
+        logger.info("Battery mode switched to %s via API", request.battery_mode.value)
+        return {"status": "ok", "battery_mode": request.battery_mode.value}
+
+    @app.post("/api/control/heatpump_mode")
+    async def set_heatpump_mode(request: HeatpumpModeRequest) -> dict[str, str]:
+        scheduler.set_heatpump_mode(request.heatpump_mode)
+        logger.info("Heatpump mode switched to %s via API", request.heatpump_mode.value)
+        return {"status": "ok", "heatpump_mode": request.heatpump_mode.value}
 
     @app.get("/api/settings")
     async def get_settings() -> dict[str, Any]:

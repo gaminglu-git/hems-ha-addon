@@ -689,13 +689,28 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
 /* ═══════════════════════════════════════════════════
    RESPONSIVE
 ═══════════════════════════════════════════════════ */
-@media (max-width: 480px) {
-  main { padding: 12px; }
-  #statusbar { font-size: 12px; gap: 6px 10px; padding: 7px 12px; }
-  .kpi-grid { grid-template-columns: 1fr 1fr; }
-  .actor-grid { grid-template-columns: 1fr; }
-  nav.tabs button { padding: 8px 10px; font-size: 12px; }
+@media (max-width: 640px) {
+  header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
   header h1 { font-size: 15px; }
+  .header-right { width: 100%; justify-content: space-between; }
+  main { padding: 10px; }
+  .panel { padding: 14px; }
+  #statusbar { font-size: 12px; gap: 6px 10px; padding: 7px 12px; top: 0; position: relative; }
+  #statusbar .sb-group { border-right: none; padding-right: 6px; }
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+  .actor-grid { grid-template-columns: 1fr; gap: 10px; }
+  nav.tabs { padding: 8px 10px 0; }
+  nav.tabs button { padding: 9px 11px; font-size: 12px; }
+  .tile-pills button { min-height: 34px; padding: 5px 10px !important; font-size: 12px !important; }
+}
+.tile-pills {
+  margin-top: 10px;
+  justify-content: center;
+  gap: 5px;
+}
+.tile-pills button {
+  font-size: 11px;
+  padding: 4px 9px;
 }
 @media (min-width: 1100px) {
   .io-grid { grid-template-columns: 1fr 1fr; }
@@ -995,11 +1010,11 @@ body.view-expert .simple-only { display: none !important; }
           <div class="at-value" id="at-wb-v">– W</div>
           <div class="at-sub"  id="at-wb-s">–</div>
           <div class="at-reason simple-only" id="at-wb-why"></div>
-          <div class="chip-row" id="wb-mode-pills" style="margin-top:8px;justify-content:center">
-            <button type="button" class="chip selected" data-wbmode="auto" style="font-size:11px;padding:3px 8px">Auto</button>
-            <button type="button" class="chip" data-wbmode="now" style="font-size:11px;padding:3px 8px">Sofort</button>
-            <button type="button" class="chip" data-wbmode="pv_only" style="font-size:11px;padding:3px 8px">Nur PV</button>
-            <button type="button" class="chip" data-wbmode="pause" style="font-size:11px;padding:3px 8px">Pause</button>
+          <div class="chip-row tile-pills" id="wb-mode-pills">
+            <button type="button" class="chip selected" data-mode="auto">Auto</button>
+            <button type="button" class="chip" data-mode="now">Sofort</button>
+            <button type="button" class="chip" data-mode="pv_only">Nur PV</button>
+            <button type="button" class="chip" data-mode="pause">Pause</button>
           </div>
         </div>
         <div class="actor-tile" id="tile-bat">
@@ -1008,12 +1023,22 @@ body.view-expert .simple-only { display: none !important; }
           <div class="at-sub"  id="at-bat-s">SoC –%</div>
           <div class="soc-bar"><div id="at-bat-bar" style="width:0%"></div></div>
           <div class="at-reason simple-only" id="at-bat-why"></div>
+          <div class="chip-row tile-pills" id="bat-mode-pills">
+            <button type="button" class="chip selected" data-mode="auto">Auto</button>
+            <button type="button" class="chip" data-mode="hold">Entladen aus</button>
+            <button type="button" class="chip" data-mode="charge">Laden</button>
+          </div>
         </div>
         <div class="actor-tile" id="tile-hp">
           <div class="at-label">♨️ Wärmepumpe</div>
           <div class="at-value" id="at-hp-v">–</div>
           <div class="at-sub"  id="at-hp-s">–</div>
           <div class="at-reason simple-only" id="at-hp-why"></div>
+          <div class="chip-row tile-pills" id="hp-mode-pills">
+            <button type="button" class="chip selected" data-mode="auto">Auto</button>
+            <button type="button" class="chip" data-mode="boost">Boost</button>
+            <button type="button" class="chip" data-mode="eco">Spar</button>
+          </div>
         </div>
       </div>
     </div>
@@ -2045,20 +2070,34 @@ document.getElementById("view-btn-simple").addEventListener("click", function ()
 document.getElementById("view-btn-expert").addEventListener("click", function () { applyViewMode("expert"); });
 applyViewMode(currentViewMode);
 
-document.querySelectorAll("#wb-mode-pills button").forEach(function (btn) {
-  btn.addEventListener("click", async function () {
-    var mode = btn.dataset.wbmode;
-    document.querySelectorAll("#wb-mode-pills button").forEach(function (b) {
-      b.classList.toggle("selected", b === btn);
-    });
-    await fetch("api/control/wallbox_mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wallbox_mode: mode }),
-    });
-    await loadDashboard();
+function syncModePills(containerId, activeMode) {
+  document.querySelectorAll("#" + containerId + " button").forEach(function (btn) {
+    btn.classList.toggle("selected", btn.dataset.mode === activeMode);
   });
-});
+}
+
+function bindModePills(containerId, endpoint, fieldName) {
+  document.querySelectorAll("#" + containerId + " button").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var mode = btn.dataset.mode;
+      document.querySelectorAll("#" + containerId + " button").forEach(function (b) {
+        b.classList.toggle("selected", b === btn);
+      });
+      var body = {};
+      body[fieldName] = mode;
+      await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      await loadDashboard();
+    });
+  });
+}
+
+bindModePills("wb-mode-pills", "api/control/wallbox_mode", "wallbox_mode");
+bindModePills("bat-mode-pills", "api/control/battery_mode", "battery_mode");
+bindModePills("hp-mode-pills", "api/control/heatpump_mode", "heatpump_mode");
 
 function friendlyModeLabel(mode) {
   if (mode === "C_GRID_SUPPORTIVE") return "Optimal (Netzdienlich)";
@@ -2176,10 +2215,9 @@ async function loadDashboard() {
     ? "Pausiert wegen Netzbetreiber-Limit."
     : (wb > 0 ? "Lädt optimal nach Energieplan." : (inputs.ev_connected ? "Wartet auf günstigen Strom oder PV." : "Kein Fahrzeug angeschlossen."));
 
-  var curWbMode = data.wallbox_mode || "auto";
-  document.querySelectorAll("#wb-mode-pills button").forEach(function (btn) {
-    btn.classList.toggle("selected", btn.dataset.wbmode === curWbMode);
-  });
+  syncModePills("wb-mode-pills", data.wallbox_mode || "auto");
+  syncModePills("bat-mode-pills", data.battery_mode || "auto");
+  syncModePills("hp-mode-pills", data.heatpump_mode || "auto");
 
   var bat = out.cmd_battery_w;
   var soc = inputs.soc_battery_pct || 0;

@@ -14,6 +14,8 @@ from pydantic import ValidationError
 
 from hems.config import (
     AppConfig,
+    BatteryControlMode,
+    HeatpumpControlMode,
     OperatingMode,
     WallboxChargeMode,
     load_config,
@@ -261,10 +263,16 @@ def test_ha_mqtt_discovery_and_bidirectional_handlers(tmp_path: Path) -> None:
     assert "homeassistant/select/hems_orchestrator/operating_mode/config" in topics
     assert "homeassistant/switch/hems_orchestrator/dry_run/config" in topics
     assert "homeassistant/select/hems_orchestrator/wallbox_mode/config" in topics
+    assert "homeassistant/select/hems_orchestrator/battery_mode/config" in topics
+    assert "homeassistant/select/hems_orchestrator/heatpump_mode/config" in topics
     assert "homeassistant/number/hems_orchestrator/ev_target_soc/config" in topics
 
     handle_message("hems/control/wallbox_mode", b"pv_only", state, cfg)
     assert state.wallbox_mode == WallboxChargeMode.PV_ONLY
+    handle_message("hems/control/battery_mode", b"hold", state, cfg)
+    assert state.battery_mode == BatteryControlMode.HOLD
+    handle_message("hems/control/heatpump_mode", b"boost", state, cfg)
+    assert state.heatpump_mode == HeatpumpControlMode.BOOST
 
     handle_message("hems/control/ev_target_soc_pct", b"90", state, cfg)
     assert state.ev_target_soc_pct == 90.0
@@ -323,3 +331,52 @@ async def test_wallbox_mode_overrides_and_api(
 
     dash = (await client.get("/api/dashboard")).json()
     assert dash["wallbox_mode"] == "now"
+
+
+async def test_battery_and_heatpump_mode_overrides_and_api(
+    api_client: tuple[AppConfig, ControlScheduler, AsyncClient],
+) -> None:
+    _, scheduler, client = api_client
+    scheduler.live_state.set_inputs(
+        SystemInputs(
+            p_pv_w=200.0,
+            p_house_base_w=1500.0,
+            p_grid_before_w=1300.0,
+            soc_battery_pct=50.0,
+            ev_connected=False,
+            soc_ev_pct=50.0,
+            t_buffer_c=52.0,
+            tariff_ct_kwh=30.0,
+            co2_intensity_g_kwh=200.0,
+            dso_14a_active=False,
+            dso_14a_limit_w=4200.0,
+            eeg_feedin_limit_pct=60.0,
+        )
+    )
+
+    # Battery HOLD prevents discharge
+    r_hold = await client.post("/api/control/battery_mode", json={"battery_mode": "hold"})
+    assert r_hold.status_code == 200
+    rec_hold = await scheduler.control_cycle()
+    assert rec_hold is not None
+    assert rec_hold.outputs.cmd_battery_w >= 0.0
+
+    # Battery CHARGE requests charge, but § 14a still caps SteuVE grid draw
+    scheduler.live_state.apply_dso_signal(active=True, limit_w=4200.0)
+    await client.post("/api/control/battery_mode", json={"battery_mode": "charge"})
+    rec_chg = await scheduler.control_cycle()
+    assert rec_chg is not None
+    assert rec_chg.outputs.cmd_battery_w >= 0.0
+    assert rec_chg.outputs.cmd_battery_w <= 4200.0
+
+    # Heatpump BOOST / ECO via API
+    scheduler.live_state.apply_dso_signal(active=False, limit_w=4200.0)
+    r_hp = await client.post("/api/control/heatpump_mode", json={"heatpump_mode": "boost"})
+    assert r_hp.status_code == 200
+    rec_hp = await scheduler.control_cycle()
+    assert rec_hp is not None
+    assert rec_hp.outputs.cmd_heatpump_sg_ready.value in {"recommended", "forced"}
+
+    dash = (await client.get("/api/dashboard")).json()
+    assert dash["battery_mode"] == "charge"
+    assert dash["heatpump_mode"] == "boost"
