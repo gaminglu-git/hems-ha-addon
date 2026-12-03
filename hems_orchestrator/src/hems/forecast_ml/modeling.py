@@ -166,8 +166,13 @@ def _build_samples(
     """
     if not history:
         return [], [], [], []
-    max_lag = max(horizon_safe_lag_hours(horizon_hours))
-    earliest = min(point.timestamp_utc for point in history) + timedelta(hours=max_lag)
+    lags = horizon_safe_lag_hours(horizon_hours)
+    max_lag = max(lags)
+    min_ts = min(point.timestamp_utc for point in history)
+    max_ts = max(point.timestamp_utc for point in history)
+    span_hours = (max_ts - min_ts).total_seconds() / 3600.0
+    effective_lag = max_lag if span_hours >= max_lag + _MIN_TRAIN_SAMPLES else min(lags)
+    earliest = min_ts + timedelta(hours=effective_lag)
     targets = [point for point in history if point.timestamp_utc >= earliest]
     if not targets:
         return [], [], [], []

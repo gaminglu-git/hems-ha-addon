@@ -108,6 +108,16 @@ async def test_cold_start_for_short_history(tmp_path: Path) -> None:
     assert all(point.p50 >= 0.0 for point in result.points)
 
 
+async def test_short_cold_start_days_trains_ml_with_2_days_history(tmp_path: Path) -> None:
+    """Bei cold_start_days=1 und horizon=24 trainiert das Modell bereits ab ~2 Tagen."""
+    config = _config(tmp_path, horizon=24, cold_days=1)
+    modeler = QuantileModeler(config)
+    history = _history(days=2, points_per_day=48)  # 2 Tage, 30-min-Raster
+    bundle = await modeler.train("sensor.short", ForecastDeviceClass.BASELOAD, history)
+    assert bundle.metadata.model_type == "ml"
+    assert bundle.metadata.mae >= 0.0
+
+
 async def test_regular_quantile_training_for_long_history(tmp_path: Path) -> None:
     config = _config(tmp_path, cold_days=14)
     modeler = QuantileModeler(config)
