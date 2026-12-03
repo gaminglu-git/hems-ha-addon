@@ -1064,7 +1064,7 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
   ───────────────────────────────────────── -->
   <section id="tab-forecasts" class="tab">
 
-    <!-- Bottom-Up Lastaufbau -->
+    <!-- Bottom-Up Lastaufbau (Ebene 1 & 2) -->
     <div class="panel" id="bu-panel">
       <div class="panel-header">
         <h2>Bottom-Up Lastaufbau (24h-Prognose)</h2>
@@ -1074,10 +1074,34 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       <div class="bal-bar" id="bu-bar" style="height:18px"></div>
     </div>
 
+    <!-- Typengruppen-Analyse-Panel (Ebene 2 -> 3) -->
+    <div class="panel" id="bu-group-panel" style="display:none">
+      <div class="panel-header">
+        <h2 id="bu-group-title">Typengruppe</h2>
+        <button type="button" class="sm primary" id="bu-group-chart-btn">📊 Gruppen-Summe im Chart</button>
+      </div>
+      <div class="kpi-grid" style="margin-bottom:12px">
+        <div class="card"><h3>Geräte</h3><div class="value" id="bg-count">0</div></div>
+        <div class="card"><h3>24h-Prognose</h3><div class="value" id="bg-kwh">– kWh</div></div>
+        <div class="card"><h3>Gruppen-Peak</h3><div class="value" id="bg-peak">– W</div></div>
+        <div class="card"><h3>Anteil Gesamthaus</h3><div class="value" id="bg-share">– %</div></div>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="pattern-table">
+          <thead>
+            <tr>
+              <th>Gerät</th><th>Quelle</th><th>Peak</th><th>24h (kWh)</th><th>Chart</th>
+            </tr>
+          </thead>
+          <tbody id="bu-group-rows"></tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- Lastprofil -->
     <div class="panel">
       <div class="panel-header"><h2>24h-Lastprofil</h2></div>
-      <div class="section-title">Verbraucher auswählen</div>
+      <div class="section-title">Schnellauswahl</div>
       <div class="chip-row" id="consumer-chips"></div>
       <h3 id="chart-title" style="font-size:14px;font-weight:700;margin-bottom:8px">Gesamthaus-Lastprognose</h3>
       <div id="chart-wrap"><div id="chart" aria-label="24h-Leistungsprognose"></div></div>
@@ -1091,6 +1115,13 @@ input:checked + .slider:before { transform: translateX(18px); background: #fff; 
       <div class="panel-header">
         <h2>Erkannte Schaltmuster</h2>
         <button type="button" class="primary sm" id="retrain-btn">↺ Muster aktualisieren</button>
+      </div>
+      <div class="chip-row" id="pattern-class-tabs" style="margin-bottom:10px">
+        <button type="button" class="chip selected" data-pclass="all">Alle</button>
+        <button type="button" class="chip" data-pclass="light">💡 Licht</button>
+        <button type="button" class="chip" data-pclass="switch">🔌 Switch</button>
+        <button type="button" class="chip" data-pclass="climate">🌡 Thermostat</button>
+        <button type="button" class="chip" data-pclass="washdata">🧺 WashData</button>
       </div>
       <p class="muted" id="retrain-status" style="font-size:12px;margin-bottom:12px"></p>
       <table class="pattern-table">
@@ -2037,7 +2068,11 @@ function renderBottomUpBreakdown(report) {
     '<div class="bu-top"><span>📊 Alle Klassen</span><span>100 %</span></div>' +
     '<div class="bu-val">' + totalKwh.toFixed(2) + ' kWh</div>' +
     '<div class="bu-sub">' + consumers.length + ' Verbraucher</div>';
-  allBtn.addEventListener("click", function () { selectedBuClass = "all"; loadForecasts(); });
+  allBtn.addEventListener("click", function () {
+    selectedBuClass = "all";
+    selectedSeries = "__total";
+    loadForecasts();
+  });
   grid.appendChild(allBtn);
 
   var bar = document.getElementById("bu-bar");
@@ -2053,7 +2088,13 @@ function renderBottomUpBreakdown(report) {
       '<div class="bu-val">' + kwh.toFixed(2) + ' kWh</div>' +
       '<div class="bu-sub">' + (counts[cls.id] || 0) + ' Gerät(e)</div>';
     card.addEventListener("click", function () {
-      selectedBuClass = (selectedBuClass === cls.id) ? "all" : cls.id;
+      if (selectedBuClass === cls.id) {
+        selectedBuClass = "all";
+        selectedSeries = "__total";
+      } else {
+        selectedBuClass = cls.id;
+        selectedSeries = "__group:" + cls.id;
+      }
       loadForecasts();
     });
     grid.appendChild(card);
@@ -2068,12 +2109,77 @@ function renderBottomUpBreakdown(report) {
       bar.appendChild(seg);
     }
   });
+  return totalKwh;
 }
+
+function renderGroupDetailPanel(report, clsId, totalHouseKwh) {
+  var panel = document.getElementById("bu-group-panel");
+  if (!clsId || clsId === "all") {
+    panel.style.display = "none";
+    return;
+  }
+  var cls = BU_CLASSES.find(function (c) { return c.id === clsId; }) || { icon: "📦", label: clsId };
+  var items = (report.consumers || []).filter(function (c) { return classifyConsumer(c) === clsId; });
+  items.sort(function (a, b) { return (b.total_predicted_kwh_24h || 0) - (a.total_predicted_kwh_24h || 0); });
+
+  var groupSlots = new Array(96).fill(0);
+  var groupKwh = 0;
+  items.forEach(function (c) {
+    groupKwh += (c.total_predicted_kwh_24h || 0);
+    (c.slots || []).forEach(function (s, idx) { groupSlots[idx] += (s.expected_power_w || 0); });
+  });
+  var peakW = 0;
+  var peakIdx = 0;
+  groupSlots.forEach(function (v, idx) { if (v > peakW) { peakW = v; peakIdx = idx; } });
+  var peakTime = String(Math.floor(peakIdx / 4)).padStart(2, "0") + ":" + String((peakIdx % 4) * 15).padStart(2, "0");
+  var share = totalHouseKwh > 0 ? (groupKwh / totalHouseKwh) * 100 : 0;
+
+  panel.style.display = "block";
+  document.getElementById("bu-group-title").textContent = cls.icon + " " + cls.label + " gesammelt (Bottom-Up)";
+  document.getElementById("bg-count").textContent = String(items.length);
+  document.getElementById("bg-kwh").textContent = groupKwh.toFixed(2) + " kWh";
+  document.getElementById("bg-peak").textContent = peakW > 0 ? (fmtW(peakW) + " (" + peakTime + ")") : "0 W";
+  document.getElementById("bg-share").textContent = share.toFixed(1) + " %";
+
+  var tbody = document.getElementById("bu-group-rows");
+  tbody.innerHTML = "";
+  if (!items.length) {
+    tbody.innerHTML = "<tr><td colspan='5' class='muted' style='padding:12px;text-align:center'>Keine Geräte in dieser Typengruppe.</td></tr>";
+    return;
+  }
+  items.forEach(function (c) {
+    var tr = document.createElement("tr");
+    var src = (c.slots && c.slots[0] && c.slots[0].source) || c.source_integration || "–";
+    var isSel = selectedSeries === c.consumer_id;
+    tr.innerHTML =
+      "<td><strong>" + c.name + "</strong><br><span class='muted' style='font-size:11px'>" + c.consumer_id + "</span></td>" +
+      "<td><span class='badge'>" + src + "</span></td>" +
+      "<td>" + fmtW(c.peak_power_w || 0) + "</td>" +
+      "<td>" + (c.total_predicted_kwh_24h || 0).toFixed(2) + " kWh</td>" +
+      "<td></td>";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sm " + (isSel ? "primary" : "");
+    btn.textContent = isSel ? "Aktiv" : "Im Chart";
+    btn.addEventListener("click", function () { selectedSeries = c.consumer_id; loadForecasts(); });
+    tr.querySelector("td:last-child").appendChild(btn);
+    tbody.appendChild(tr);
+  });
+}
+
+document.getElementById("bu-group-chart-btn").addEventListener("click", function () {
+  if (selectedBuClass && selectedBuClass !== "all") {
+    selectedSeries = "__group:" + selectedBuClass;
+    loadForecasts();
+  }
+});
 
 async function loadForecasts() {
   var report = currentReport || await (await fetch("api/forecasts")).json();
   currentReport = report;
-  renderBottomUpBreakdown(report);
+  var totalHouseKwh = renderBottomUpBreakdown(report);
+  renderGroupDetailPanel(report, selectedBuClass, totalHouseKwh);
+
   var chips = document.getElementById("consumer-chips");
   chips.innerHTML = "";
   var filteredConsumers = (report.consumers || []).filter(function (c) {
@@ -2082,7 +2188,16 @@ async function loadForecasts() {
   var options = [
     { id: "__total",         name: "Gesamthaus",          badge: "Aggregat" },
     { id: "__uncontrollable",name: "Nicht-steuerb. Grundlast", badge: "Aggregat" }
-  ].concat(filteredConsumers.map(function (c) {
+  ];
+  if (selectedBuClass !== "all") {
+    var clsObj = BU_CLASSES.find(function (c) { return c.id === selectedBuClass; });
+    options.push({
+      id: "__group:" + selectedBuClass,
+      name: (clsObj ? clsObj.icon + " " + clsObj.label : selectedBuClass) + " gesammelt",
+      badge: "Gruppe"
+    });
+  }
+  options = options.concat(filteredConsumers.map(function (c) {
     return { id: c.consumer_id, name: c.name,
       badge: c.active_status_label || (c.is_controllable ? "Steuerbar" : "Überwacht") };
   }));
@@ -2095,6 +2210,21 @@ async function loadForecasts() {
     chips.appendChild(btn);
   });
   var choice = selectedSeries || "__total";
+  if (choice.indexOf("__group:") === 0) {
+    var gid = choice.slice("__group:".length);
+    var gCls = BU_CLASSES.find(function (c) { return c.id === gid; }) || { icon: "📦", label: gid };
+    var gItems = (report.consumers || []).filter(function (c) { return classifyConsumer(c) === gid; });
+    var gVals = new Array(96).fill(0);
+    var gKwh = 0;
+    gItems.forEach(function (c) {
+      gKwh += (c.total_predicted_kwh_24h || 0);
+      (c.slots || []).forEach(function (s, idx) { gVals[idx] += (s.expected_power_w || 0); });
+    });
+    renderChart(gVals, gVals.map(function (_, i) {
+      return { label: (i / 4).toFixed(2) + " h", confidence: 0, source: gCls.label + " gesammelt" };
+    }), gCls.icon + " " + gCls.label + " gesammelt · " + gKwh.toFixed(2) + " kWh / 24 h (" + gItems.length + " Geräte)");
+    return;
+  }
   if (choice === "__total" || choice === "__uncontrollable") {
     var vals = choice === "__total" ? (report.total_house_predicted_w || []) : (report.aggregated_uncontrollable_w || []);
     renderChart(vals, vals.map(function (_, i) {
@@ -2114,11 +2244,36 @@ async function loadForecasts() {
   );
 }
 
-async function loadPatterns() {
-  var patterns = await (await fetch("api/patterns")).json();
+var selectedPatternClass = "all";
+var cachedPatterns = [];
+
+document.querySelectorAll("#pattern-class-tabs button").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("#pattern-class-tabs button").forEach(function (b) { b.classList.remove("selected"); });
+    btn.classList.add("selected");
+    selectedPatternClass = btn.dataset.pclass;
+    renderPatterns();
+  });
+});
+
+function patternClass(p) {
+  if (p.domain === "light") return "light";
+  if (p.domain === "climate") return "climate";
+  if ((p.entity_id || "").endsWith("_state") || (p.entity_id || "").endsWith("_running")) return "washdata";
+  return "switch";
+}
+
+function renderPatterns() {
   var rows = document.getElementById("pattern-rows");
   rows.innerHTML = "";
-  patterns.forEach(function (p) {
+  var filtered = cachedPatterns.filter(function (p) {
+    return selectedPatternClass === "all" || patternClass(p) === selectedPatternClass;
+  }).slice().sort(function (a, b) {
+    var ca = patternClass(a), cb = patternClass(b);
+    if (ca !== cb) return ca.localeCompare(cb);
+    return (b.confidence || 0) - (a.confidence || 0);
+  });
+  filtered.forEach(function (p) {
     var tr = document.createElement("tr");
     var hh = String(Math.floor(p.typical_on_minute / 60)).padStart(2, "0");
     var mm = String(p.typical_on_minute % 60).padStart(2, "0");
@@ -2132,9 +2287,14 @@ async function loadPatterns() {
       "<td>" + p.estimated_power_w.toFixed(0) + " W</td>";
     rows.appendChild(tr);
   });
-  if (!patterns.length) {
-    rows.innerHTML = "<tr><td colspan='6' class='muted' style='padding:16px;text-align:center'>Keine Muster gelernt.</td></tr>";
+  if (!filtered.length) {
+    rows.innerHTML = "<tr><td colspan='6' class='muted' style='padding:16px;text-align:center'>Keine Muster in dieser Klasse gelernt.</td></tr>";
   }
+}
+
+async function loadPatterns() {
+  cachedPatterns = await (await fetch("api/patterns")).json();
+  renderPatterns();
 }
 
 async function loadMlStatus() {
