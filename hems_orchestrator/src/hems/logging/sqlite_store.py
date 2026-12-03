@@ -198,6 +198,27 @@ class SqliteAuditStore:
         )
         await conn.commit()
 
+    async def get_verification(self, decision_id: str) -> dict[str, Any] | None:
+        """Liefert den Verifikationsstatus zu einer decision_id (oder None)."""
+        conn = self._require_conn()
+        cursor = await conn.execute(
+            "SELECT verified_at_utc, check_after_s, p_grid_after_w, "
+            "controllable_load_after_w, compliance_ok, e2e_latency_ms "
+            "FROM decisions WHERE decision_id = ? LIMIT 1",
+            (decision_id,),
+        )
+        row = await cursor.fetchone()
+        if row is None or row["verified_at_utc"] is None:
+            return None
+        return {
+            "verified_at_utc": row["verified_at_utc"],
+            "check_after_s": row["check_after_s"],
+            "p_grid_after_w": row["p_grid_after_w"],
+            "controllable_load_after_w": row["controllable_load_after_w"],
+            "compliance_ok": bool(row["compliance_ok"]),
+            "e2e_latency_ms": row["e2e_latency_ms"],
+        }
+
     async def query_14a_events(self, since_utc: str) -> list[dict[str, Any]]:
         """Liefert alle § 14a-Eingriffe ab since_utc für den 2-Jahres-Nachweis."""
         conn = self._require_conn()

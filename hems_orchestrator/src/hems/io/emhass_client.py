@@ -49,6 +49,7 @@ def build_runtimeparams(
     config: AppConfig,
     aggregated_load_w: list[float] | None = None,
     market_forecast: MarketForecast | None = None,
+    pv_forecast_w: list[float] | None = None,
 ) -> dict[str, Any]:
     """Erzeugt das vollständige runtimeparams-Dict (kein Konfigurations-Drift).
 
@@ -103,6 +104,12 @@ def build_runtimeparams(
     else:
         load_cost_forecast = [effective_cost] * _PREDICTION_HORIZON
 
+    if pv_forecast_w and any(value > 0.0 for value in pv_forecast_w):
+        pv_forecast = [max(0.0, float(value)) for value in pv_forecast_w[:_PREDICTION_HORIZON]]
+        pv_forecast.extend([pv_forecast[-1]] * (_PREDICTION_HORIZON - len(pv_forecast)))
+    else:
+        pv_forecast = [inputs.p_pv_w] * _PREDICTION_HORIZON
+
     params: dict[str, Any] = {
         "prediction_horizon": _PREDICTION_HORIZON,
         "time_step": 15,
@@ -110,7 +117,7 @@ def build_runtimeparams(
         "soc_final": 0.20,
         "load_cost_forecast": load_cost_forecast,
         "prod_price_forecast": [prod_price] * _PREDICTION_HORIZON,
-        "pv_power_forecast": [inputs.p_pv_w] * _PREDICTION_HORIZON,
+        "pv_power_forecast": pv_forecast,
         "load_power_forecast": load_forecast,
         "def_total_hours": [wallbox_hours, heatpump_hours],
         "number_of_deferrable_loads": 2,
@@ -203,9 +210,10 @@ class EmhassClient:
         inputs: SystemInputs,
         aggregated_load_w: list[float] | None = None,
         market_forecast: MarketForecast | None = None,
+        pv_forecast_w: list[float] | None = None,
     ) -> EmhassResult:
         runtimeparams = build_runtimeparams(
-            inputs, self._config, aggregated_load_w, market_forecast
+            inputs, self._config, aggregated_load_w, market_forecast, pv_forecast_w
         )
         params_hash = canonical_runtimeparams_hash(runtimeparams)
         url = f"{self._config.emhass_url}/action/naive-mpc-optim"

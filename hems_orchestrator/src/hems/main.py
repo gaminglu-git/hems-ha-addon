@@ -21,8 +21,10 @@ from hems.forecast_ml.manager import ForecastMLManager
 from hems.hil.mqtt_simulator import run_from_app_config as run_plant_simulator
 from hems.io.emhass_client import EmhassClient
 from hems.io.ha_core_client import HaCoreClient
+from hems.io.ha_telemetry import HaTelemetryBridge
 from hems.io.market_client import MarketDataClient
 from hems.io.mqtt_client import LiveState, resolve_mqtt_credentials, run_ingestion
+from hems.io.weather_client import OpenMeteoWeatherClient
 from hems.logging.jsonl_logger import JsonlLogger
 from hems.logging.sqlite_store import SqliteAuditStore
 from hems.logging.verification import VerificationTracker
@@ -56,6 +58,10 @@ async def async_main() -> None:
     registry.set_change_callback(forecast_manager.refresh)
     await forecast_manager.refresh()
     market_client = MarketDataClient(config, ha_client=ha_client)
+    telemetry_bridge = HaTelemetryBridge(config, state, ha_client, registry)
+    forecast_ml = ForecastMLManager(
+        config, ha_client=ha_client, weather_client=OpenMeteoWeatherClient()
+    )
     scheduler = ControlScheduler(
         config,
         state,
@@ -67,8 +73,8 @@ async def async_main() -> None:
         ha_client=ha_client,
         forecast_manager=forecast_manager,
         market_client=market_client,
+        forecast_ml=forecast_ml,
     )
-    forecast_ml = ForecastMLManager(config, ha_client=ha_client)
     app = create_app(
         config,
         scheduler,
@@ -103,6 +109,7 @@ async def async_main() -> None:
             web_task = asyncio.create_task(web_server.serve())
             tasks: list[asyncio.Future[Any] | asyncio.Task[Any]] = [
                 run_ingestion(client, state, config, scheduler),
+                telemetry_bridge.run(),
                 scheduler.run(),
                 forecast_manager.run_background(),
                 forecast_manager.run_retrain_loop(),

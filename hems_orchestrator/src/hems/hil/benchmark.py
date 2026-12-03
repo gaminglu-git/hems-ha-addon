@@ -85,17 +85,18 @@ class BenchmarkEmhassClient(FaultInjectingEmhassClient):
         pv_surplus = inputs.p_pv_w - inputs.p_house_base_w
         battery_cap = config.battery_max_charge_w
         battery_dis = config.battery_max_discharge_w
-        low_tariff = inputs.tariff_ct_kwh < 25.0
         low_co2 = inputs.co2_intensity_g_kwh < 350.0
 
-        # Batterie: PV-Ueberschuss laden, sonst bei guenstigem Tarif laden,
-        # bei hohem Tarif entladen (Kosten-/Netzoptimal).
+        # Batterie: PV-Ueberschuss laden, nur bei sehr guenstigem Tarif (<= 12 ct/kWh)
+        # aus dem Netz laden, sonst Hausdefizit aus Speicher decken.
         if pv_surplus > 0.0 and inputs.soc_battery_pct < 99.0:
             battery_w = min(pv_surplus, battery_cap)
-        elif low_tariff and inputs.soc_battery_pct < 95.0:
+        elif inputs.tariff_ct_kwh <= 12.0 and inputs.soc_battery_pct < 80.0:
             battery_w = min(config.house_fuse_limit_w * 0.2, battery_cap)
         elif inputs.tariff_ct_kwh >= 35.0 and inputs.soc_battery_pct > 15.0:
             battery_w = -min(config.house_fuse_limit_w * 0.2, battery_dis)
+        elif pv_surplus < 0.0 and inputs.soc_battery_pct > 15.0:
+            battery_w = -min(abs(pv_surplus), battery_dis)
         else:
             battery_w = 0.0
 

@@ -54,6 +54,8 @@ class DeviceCategory(str, Enum):
     DEFERRABLE_LOAD = "deferrable_load"
     APPLIANCE_CYCLE = "appliance_cycle"
     MONITORED_LOAD = "monitored_load"
+    GRID_METER = "grid_meter"
+    PV_INVERTER = "pv_inverter"
 
 
 class ControlModeType(str, Enum):
@@ -82,6 +84,14 @@ class IntegrationSource(str, Enum):
     HA_PATTERN = "ha_pattern"
 
 
+class SupplyTier(str, Enum):
+    """3-Stufen-Versorgungsmodell (ADR-006 / Phase H)."""
+
+    MUST_RUN = "must_run"
+    PRIORITIZED = "prioritized"
+    OPTIONAL = "optional"
+
+
 class HaServiceBinding(BaseModel):
     """Bindung an einen Home-Assistant-Service (nur bei HA_SERVICE)."""
 
@@ -107,6 +117,12 @@ class ControllableDevice(BaseModel):
     enabled: bool = True
     is_steuve_14a: bool = True
     priority_rank: int = Field(default=50, ge=1, le=100)
+    supply_tier: SupplyTier = SupplyTier.PRIORITIZED
+    allow_battery_discharge: bool = False
+    max_grid_price_ct_kwh: float | None = None
+    min_on_time_s: int = Field(default=0, ge=0, le=3600)
+    min_off_time_s: int = Field(default=0, ge=0, le=3600)
+    deadline_utc: str | None = None
     min_power_w: float = Field(default=0.0, ge=0.0)
     max_power_w: float = Field(gt=0.0)
     nominal_power_w: float = Field(gt=0.0)
@@ -424,10 +440,13 @@ class DeviceCommandDispatcher:
         mqtt_client: aiomqtt.Client | None = None,
         ha_client: HaCoreClient | None = None,
     ) -> None:
+        from hems.control.allocator import HysteresisTracker
+
         self._config = config
         self._registry = registry
         self._mqtt = mqtt_client
         self._ha_client = ha_client
+        self._hysteresis = HysteresisTracker()
 
     def attach_mqtt(self, client: aiomqtt.Client) -> None:
         self._mqtt = client
@@ -442,11 +461,67 @@ class DeviceCommandDispatcher:
         config: AppConfig,
         dry_run: bool | None = None,
     ) -> None:
-        """§ 14a-Nachbearbeitung + Dispatch (wird vom Scheduler aufgerufen)."""
+        """3-Stufen-Allokation + § 14a-Nachbearbeitung + Dispatch."""
+        import time
+
+        from hems.control.allocator import allocate_devices
+
         devices = await self._registry.list_devices()
-        setpoints, rules = apply_registry_load_shedding(outputs, inputs, config, devices)
-        if rules:
-            logger.info("Registry load shedding applied: %s", rules)
+        deferrables = [
+            d
+            for d in devices
+            if d.enabled and d.is_controllable and d.category is DeviceCategory.DEFERRABLE_LOAD
+        ]
+        pv_surplus_w = max(0.0, inputs.p_pv_w - inputs.p_house_base_w)
+        remaining_surplus_w = max(
+            0.0,
+            pv_surplus_w
+            - outputs.cmd_wallbox_w
+            - outputs.cmd_heatpump_w_est
+            - max(0.0, outputs.cmd_battery_w),
+        )
+        now_s = time.monotonic()
+        setpoints, alloc_rules = allocate_devices(
+            deferrables,
+            inputs,
+            available_surplus_w=remaining_surplus_w,
+            hysteresis=self._hysteresis,
+            now_monotonic_s=now_s,
+        )
+        if inputs.dso_14a_active and deferrables:
+            limit_14a = max(inputs.dso_14a_limit_w, config.dso_14a_min_power_w)
+            steuve_defs = [d for d in deferrables if d.is_steuve_14a]
+            # Abwurf-Reihenfolge: OPTIONAL -> PRIORITIZED (niedrigste Prio zuerst) -> MUST_RUN
+            tier_order = {
+                SupplyTier.OPTIONAL: 0,
+                SupplyTier.PRIORITIZED: 1,
+                SupplyTier.MUST_RUN: 2,
+            }
+            for dev in sorted(
+                steuve_defs,
+                key=lambda item: (tier_order[item.supply_tier], -item.priority_rank),
+            ):
+                grid_steuve = max(
+                    0.0,
+                    outputs.cmd_wallbox_w
+                    + outputs.cmd_heatpump_w_est
+                    + max(0.0, outputs.cmd_battery_w)
+                    + sum(setpoints.get(d.device_id, 0.0) for d in steuve_defs)
+                    - pv_surplus_w,
+                )
+                excess = grid_steuve - limit_14a
+                if excess <= 1e-6:
+                    break
+                cur = setpoints.get(dev.device_id, 0.0)
+                if cur <= 0.0:
+                    continue
+                new_val = max(0.0, cur - excess)
+                setpoints[dev.device_id] = self._hysteresis.apply(
+                    dev, new_val, now_s, force_shed=(new_val <= 0.0)
+                )
+                alloc_rules.append(f"P1_registry_load_shed_{dev.device_id}")
+        if alloc_rules:
+            logger.debug("Registry allocation/shedding rules: %s", alloc_rules)
         await self.dispatch_outputs(outputs, setpoints, dry_run=dry_run)
 
     async def dispatch_outputs(

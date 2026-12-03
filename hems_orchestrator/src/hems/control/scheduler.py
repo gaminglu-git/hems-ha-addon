@@ -24,6 +24,7 @@ from hems.config import (
 from hems.control.cascade import evaluate_cascade
 from hems.control.device_registry import DeviceCommandDispatcher, DeviceRegistry
 from hems.forecast.appliance_forecaster import ForecastManager
+from hems.forecast_ml.manager import ForecastMLManager
 from hems.io.emhass_client import EmhassClient, EmhassResult
 from hems.io.ha_core_client import HaCoreClient
 from hems.io.market_client import MarketDataClient
@@ -92,6 +93,7 @@ class ControlScheduler:
         ha_client: HaCoreClient | None = None,
         forecast_manager: ForecastManager | None = None,
         market_client: MarketDataClient | None = None,
+        forecast_ml: ForecastMLManager | None = None,
     ) -> None:
         self._config = config
         self._state = state
@@ -101,6 +103,7 @@ class ControlScheduler:
         self._emhass = emhass_client
         self._forecast_manager = forecast_manager
         self._market_client = market_client
+        self._forecast_ml = forecast_ml
         self._clock: Clock = clock if clock is not None else RealClock()
         self._publisher = ActuatorPublisher(config.mqtt_topic_prefix)
         self._dispatcher: DeviceCommandDispatcher | None = (
@@ -204,8 +207,20 @@ class ControlScheduler:
             except Exception as exc:  # noqa: BLE001 - Marktdatenfehler -> MQTT-Wert
                 logger.error("Market forecast application failed: %s", exc)
                 market_forecast = None
+        pv_forecast_w = (
+            self._forecast_ml.get_pv_forecast_vector()
+            if self._forecast_ml is not None
+            else None
+        )
         try:
-            if aggregated_load_w is None:
+            if pv_forecast_w is not None:
+                self._emhass_result = await self._emhass.optimize(
+                    inputs,
+                    aggregated_load_w=aggregated_load_w,
+                    market_forecast=market_forecast,
+                    pv_forecast_w=pv_forecast_w,
+                )
+            elif aggregated_load_w is None:
                 self._emhass_result = await self._emhass.optimize(
                     inputs, market_forecast=market_forecast
                 )

@@ -114,6 +114,16 @@ class AppConfig(BaseModel):
     ha_tariff_entity_id: str | None = None
     market_refresh_interval_s: float = Field(default=1800.0, ge=300.0, le=86400.0)
 
+    # SmartMeter- & PV-Telemetrie (ADR-005 / Phase F)
+    telemetry_source: Literal["mqtt", "ha_sensors", "hybrid"] = "hybrid"
+    grid_power_entity_id: str | None = None
+    grid_export_power_entity_id: str | None = None
+    grid_power_invert: bool = False
+    pv_power_entity_id: str | None = None
+    battery_power_entity_id: str | None = None
+    battery_power_invert: bool = False
+    battery_soc_entity_id: str | None = None
+
     data_dir: Path = Path("/data")
     tmp_dir: Path = Path("/tmp/hems_cache")
 
@@ -173,6 +183,14 @@ USER_EDITABLE_CONFIG_FIELDS: frozenset[str] = frozenset(
         "emhass_url",
         "mpc_interval_s",
         "auto_discover_washdata",
+        "telemetry_source",
+        "grid_power_entity_id",
+        "grid_export_power_entity_id",
+        "grid_power_invert",
+        "pv_power_entity_id",
+        "battery_power_entity_id",
+        "battery_power_invert",
+        "battery_soc_entity_id",
     }
 )
 

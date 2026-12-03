@@ -1003,6 +1003,19 @@ body.view-expert .simple-only { display: none !important; }
       </div>
     </div>
 
+    <!-- A2: Entscheidungs-Erklärer (Basisansicht + Kurzüberblick) -->
+    <div class="panel" id="why-panel">
+      <div class="panel-header">
+        <h2>
+          <span class="simple-only">Warum passiert das gerade?</span>
+          <span class="expert-only">Aktive Kaskadenstufe</span>
+        </h2>
+        <span id="why-badge" class="badge">–</span>
+      </div>
+      <div id="why-summary" style="font-size:13px;line-height:1.5">Warte auf ersten Regelzyklus…</div>
+      <div id="why-details" class="muted mt-8" style="font-size:12px"></div>
+    </div>
+
     <!-- B: Aktoren -->
     <div class="panel">
       <div class="panel-header">
@@ -1690,6 +1703,16 @@ body.view-expert .simple-only { display: none !important; }
           </div>
         </div>
 
+        <!-- Versorgungsklasse (3-Stufen-Modell) -->
+        <div class="wiz-field">
+          <label for="wf-supply-tier">Versorgungsklasse (Priorisierung)</label>
+          <select id="wf-supply-tier">
+            <option value="must_run">Immer voll versorgt (PV oder Netz)</option>
+            <option value="prioritized" selected>So gut wie möglich (Rangliste)</option>
+            <option value="optional">Optional (nur Überschuss / günstiger Strom)</option>
+          </select>
+        </div>
+
         <!-- Erweitert -->
         <button type="button" class="advanced-toggle" id="wiz-adv-toggle">▾ Erweiterte Einstellungen</button>
         <div class="advanced-fields" id="wiz-adv-fields">
@@ -1703,7 +1726,19 @@ body.view-expert .simple-only { display: none !important; }
               <label for="wf-washdata">WashData-Präfix</label>
               <input id="wf-washdata" type="text" placeholder="optional">
             </div>
+            <div class="wiz-field" style="margin:0">
+              <label for="wf-max-price">Max. Strompreis (ct/kWh)</label>
+              <input id="wf-max-price" type="number" step="0.5" placeholder="optional">
+            </div>
+            <div class="wiz-field" style="margin:0">
+              <label for="wf-min-on">Mindestlaufzeit (Sek.)</label>
+              <input id="wf-min-on" type="number" min="0" max="3600" value="0">
+            </div>
           </div>
+          <label class="row mt-8" style="gap:8px;font-size:12px;cursor:pointer">
+            <input type="checkbox" id="wf-allow-bat-dis">
+            <span>Darf Hausspeicher bei Wolken entladen</span>
+          </label>
         </div>
 
         <div id="wiz-save-status" class="muted" style="font-size:12px;margin-top:8px;min-height:18px"></div>
@@ -2261,6 +2296,7 @@ async function loadDashboard() {
 
   // Energy flow
   updateEnergyFlow(inputs, out);
+  updateWhyPanel(decision, inputs, out);
 
   // Mode / dry_run controls
   document.getElementById("mode-select").value = data.operating_mode;
@@ -2292,8 +2328,72 @@ async function loadDashboard() {
 }
 
 /* ═══════════════════════════════════════════════════
-   TAB 2: CASCADE
+   TAB 2: CASCADE (Fix auf echtes DecisionTraceRecord)
 ═══════════════════════════════════════════════════ */
+var _WHY_PRIO_META = {
+  1: { badge: "crit", simple: "Netz- & Anlagenschutz", expert: "P1 · Schutz & Regulatorik" },
+  2: { badge: "warn", simple: "Dein Komfort-Vorrang",  expert: "P2 · Komfort-Guard" },
+  3: { badge: "info", simple: "Smarte Optimierung",    expert: "P3 · Optimierung (EMHASS / Basis)" },
+  4: { badge: "crit", simple: "Sicherheits-Fallback",  expert: "P4 · Fallback" }
+};
+
+function _explainRulesPlain(rules, prio, inputs, out) {
+  var msgs = [];
+  rules.forEach(function (r) {
+    if (r.indexOf("P1_14a_limit_violated") === 0) msgs.push("Netzbetreiber-Limit (§ 14a) aktiv: steuerbare Lasten werden gedrosselt.");
+    else if (r === "P1_14a_reclamp_after_eeg") msgs.push("Batterieladung wurde zugunsten des § 14a-Netzlimits begrenzt.");
+    else if (r === "P1_eeg_feedin_limit_active") msgs.push("Einspeise-Limit (§ 9 EEG): Überschuss wird in den Speicher geleitet.");
+    else if (r === "P1_house_fuse_violated") msgs.push("Hausanschlussschutz: Gesamtleistung zum Schutz der Hauptsicherung reduziert.");
+    else if (r === "P2_ev_target_soc_guard") msgs.push("Auto-Ladeziel vor Abfahrt erfordert garantierte Mindestladeleistung.");
+    else if (r === "P2_hp_temp_below_min") msgs.push("Warmwasser unter Mindesttemperatur: Wärmepumpe heizt nach.");
+    else if (r === "P2_hp_temp_above_max") msgs.push("Warmwasser-Maximalwert erreicht: Wärmepumpe pausiert.");
+    else if (r === "POST_wallbox_below_min_clamped_to_0") msgs.push("Wallbox-Sollwert lag unter Mindestleistung (1,38 kW) und wurde sauber pausiert.");
+    else if (r === "P4_fallback_active") msgs.push("Optimierer nicht erreichbar: sicherer Eigenverbrauchs-Fallback aktiv.");
+  });
+  if (!msgs.length) {
+    if (prio === 3) msgs.push(friendlyStatusText(inputs, { outputs: out }));
+    else msgs.push("Keine besonderen Eingriffe aktiv.");
+  }
+  return msgs;
+}
+
+function updateWhyPanel(decision, inputs, out) {
+  var badge = document.getElementById("why-badge");
+  var sumEl = document.getElementById("why-summary");
+  var detEl = document.getElementById("why-details");
+  if (!decision) {
+    badge.className = "badge";
+    badge.textContent = "–";
+    sumEl.textContent = "Bereit – warte auf ersten Regelzyklus.";
+    detEl.textContent = "";
+    return;
+  }
+  var drv = decision.derivation || {};
+  var prio = drv.winning_priority || 3;
+  var meta = _WHY_PRIO_META[prio] || _WHY_PRIO_META[3];
+  var rules = Array.isArray(drv.cascade_evaluated_rules) ? drv.cascade_evaluated_rules : [];
+  badge.className = "badge " + meta.badge;
+  badge.textContent = currentViewMode === "simple" ? meta.simple : meta.expert;
+
+  var plain = _explainRulesPlain(rules, prio, inputs, out);
+  sumEl.textContent = plain.join(" ");
+
+  var proposed = drv.emhass_proposed_setpoints_w;
+  if (proposed && currentViewMode === "expert") {
+    detEl.textContent =
+      "EMHASS-Vorschlag: WB " + fmtW(proposed.wallbox_w) +
+      " · Bat " + (proposed.battery_w >= 0 ? "+" : "") + fmtW(proposed.battery_w) +
+      " · WP " + fmtW(proposed.heatpump_w) +
+      " → Final: WB " + fmtW(out.cmd_wallbox_w) +
+      " · Bat " + (out.cmd_battery_w >= 0 ? "+" : "") + fmtW(out.cmd_battery_w) +
+      " · WP " + fmtW(out.cmd_heatpump_w_est);
+  } else if (rules.length && currentViewMode === "expert") {
+    detEl.textContent = "Regeln: " + rules.join(", ");
+  } else {
+    detEl.textContent = "";
+  }
+}
+
 function renderCascade(data) {
   var decision = data.last_decision;
   if (!decision) {
@@ -2306,99 +2406,113 @@ function renderCascade(data) {
   var drv = decision.derivation || {};
   var out = decision.outputs || {};
   var inp = decision.inputs || {};
-  var prio = drv.winning_priority || "–";
+  var prio = drv.winning_priority || 3;
+  var rules = Array.isArray(drv.cascade_evaluated_rules) ? drv.cascade_evaluated_rules : [];
+  var hasRule = function (prefix) {
+    return rules.some(function (r) { return r.indexOf(prefix) === 0; });
+  };
 
-  document.getElementById("casc-ts").textContent      = decision.timestamp || "–";
-  document.getElementById("casc-trigger").textContent = "Auslöser: " + (decision.trigger || "–");
+  document.getElementById("casc-ts").textContent      = decision.timestamp_utc || "–";
+  document.getElementById("casc-trigger").textContent = "Auslöser: " + (decision.trigger || "–") +
+    (drv.override_reason ? " · Grund: " + drv.override_reason : "");
   document.getElementById("casc-winner").textContent  = "Gewinner: Priorität " + prio;
 
   var prioBadge = document.getElementById("casc-prio-badge");
   prioBadge.textContent = "P" + prio;
   prioBadge.className = "badge " + (prio == 1 ? "crit" : prio == 2 ? "warn" : prio == 3 ? "info" : "");
 
-  // Highlight winner block
   ["p1","p2","p3","p4"].forEach(function(p, i) {
     var el = document.getElementById("pb-p" + (i+1));
     el.classList.toggle("winner-block", (i + 1) == prio);
   });
 
-  // P1 details
-  var p1Active = !!(inp.dso_14a_active);
-  var p1Rows = document.getElementById("pb-p1-rows");
-  p1Rows.innerHTML =
-    prow("§ 14a EnWG aktiv",    p1Active ? ("JA · Limit " + fmt(inp.dso_14a_limit_w) + " W") : "NEIN") +
-    prow("§ 9 EEG Abregelung",  drv.eeg_curtail_active ? "JA" : "NEIN") +
-    prow("Hausanschlussschutz", drv.grid_connection_ok === false ? "VERLETZT" : "OK");
-  var p1Verdict = document.getElementById("pb-p1-verdict");
-  if (prio == 1) {
-    p1Verdict.innerHTML = '<span class="badge crit">⚡ Aktiv – Einschränkung erzwungen</span>';
-  } else {
-    p1Verdict.innerHTML = '<span class="badge ok">✓ Keine Einschränkung durch P1</span>';
-  }
+  // P1 details aus echten Regeln
+  var p1Active14a = !!(inp.dso_14a_active);
+  var p1Eeg = hasRule("P1_eeg_feedin_limit_active");
+  var p1Fuse = hasRule("P1_house_fuse_violated");
+  var p1Reclamp = hasRule("P1_14a_reclamp_after_eeg");
+  document.getElementById("pb-p1-rows").innerHTML =
+    prow("§ 14a EnWG aktiv",    p1Active14a ? ("JA · Limit " + fmt(inp.dso_14a_limit_w) + " W") : "NEIN") +
+    prow("§ 9 EEG Abregelung",  p1Eeg ? "JA (Überschuss in Batterie)" : "NEIN") +
+    prow("§ 14a Re-Clamp (K6)", p1Reclamp ? "JA (EEG-Ladung begrenzt)" : "NEIN") +
+    prow("Hausanschlussschutz", p1Fuse ? "VERLETZT (Lastabwurf)" : "OK");
+  document.getElementById("pb-p1-verdict").innerHTML = prio == 1
+    ? '<span class="badge crit">⚡ Aktiv – Einschränkung erzwungen</span>'
+    : '<span class="badge ok">✓ Keine Einschränkung durch P1</span>';
 
-  // P2 details
-  var p2Rows = document.getElementById("pb-p2-rows");
-  p2Rows.innerHTML =
-    prow("Wallbox-Mindestladung", drv.wallbox_comfort_active ? "Aktiv" : "–") +
-    prow("Post-Clamp Wallbox",   drv.post_clamp_applied ? "Angewendet" : "OK") +
-    prow("WP SG-Ready",          inp.sg_ready_level ? sgLabel(inp.sg_ready_level) : "–");
-  var p2Verdict = document.getElementById("pb-p2-verdict");
-  p2Verdict.innerHTML = prio == 2
+  // P2 details aus echten Regeln
+  var wbGuard = hasRule("P2_ev_target_soc_guard");
+  var hpGuard = hasRule("P2_hp_temp_below_min") ? "Unter Min (Boost)" : (hasRule("P2_hp_temp_above_max") ? "Über Max (Aus)" : "OK");
+  var postClamp = hasRule("POST_wallbox_below_min_clamped_to_0");
+  document.getElementById("pb-p2-rows").innerHTML =
+    prow("EV-Abfahrts-Guard",    wbGuard ? "Aktiv (Mindestladung)" : "Inaktiv") +
+    prow("Wärmepumpen-Puffer",   hpGuard) +
+    prow("Post-Clamp Wallbox",   postClamp ? "Auf 0 W gesetzt (< 1380 W)" : "OK");
+  document.getElementById("pb-p2-verdict").innerHTML = prio == 2
     ? '<span class="badge warn">⬅ Aktiver Gewinner</span>'
     : '<span class="badge">Überlagert durch P' + (prio < 2 ? prio : "–") + "</span>";
 
-  // P3
-  var p3Rows = document.getElementById("pb-p3-rows");
-  p3Rows.innerHTML = prow("EMHASS MPC",  drv.emhass_active ? "Optimierung aktiv" : "Nicht aktiv") +
-    prow("Letzter MPC-Lauf", drv.last_mpc_ts || "–");
-  var p3Verdict = document.getElementById("pb-p3-verdict");
-  p3Verdict.innerHTML = prio == 3
+  // P3 (EMHASS / Baseline) + Delta
+  var prop = drv.emhass_proposed_setpoints_w;
+  var propTxt = prop
+    ? ("WB " + fmtW(prop.wallbox_w) + " · Bat " + (prop.battery_w >= 0 ? "+" : "") + fmtW(prop.battery_w) + " · WP " + fmtW(prop.heatpump_w))
+    : "–";
+  document.getElementById("pb-p3-rows").innerHTML =
+    prow("EMHASS-Status",       (drv.emhass_status || "–") + (drv.emhass_solve_ms != null ? " (" + drv.emhass_solve_ms + " ms)" : "")) +
+    prow("EMHASS-Vorschlag",    propTxt) +
+    prow("Parameter-Hash",      drv.runtimeparams_hash || "–");
+  document.getElementById("pb-p3-verdict").innerHTML = prio == 3
     ? '<span class="badge info">⬅ Aktiver Gewinner</span>'
     : '<span class="badge">Überlagert durch P' + (prio < 3 ? prio : "–") + "</span>";
 
   // P4
-  var p4Verdict = document.getElementById("pb-p4-verdict");
-  p4Verdict.innerHTML = prio == 4
-    ? '<span class="badge crit">⬅ Fallback aktiv</span>'
+  document.getElementById("pb-p4-verdict").innerHTML = prio == 4
+    ? '<span class="badge crit">⬅ Fallback aktiv (' + (drv.emhass_status || "stale") + ")</span>"
     : '<span class="badge ok">✓ Nicht benötigt</span>';
 
   // Inputs table
   var inputFields = [
     ["Netzleistung (vor Kaskade)", fmtW(inp.p_grid_before_w)],
     ["PV-Erzeugung",              fmtW(inp.p_pv_w)],
+    ["Hausgrundlast (Basis)",     fmtW(inp.p_house_base_w)],
     ["Batterie SoC",              fmt(inp.soc_battery_pct, 1) + " %"],
-    ["Batterie-Leistung (Ist)",   fmtW(inp.p_battery_w)],
-    ["§ 14a aktiv",               inp.dso_14a_active ? "JA" : "NEIN"],
-    ["§ 14a Limit",               inp.dso_14a_limit_w ? fmt(inp.dso_14a_limit_w) + " W" : "–"],
-    ["Hauslast",                  fmtW(inp.p_house_base_w)],
-    ["Strompreis",                inp.price_ct_kwh ? fmt(inp.price_ct_kwh, 2) + " ct/kWh" : "–"],
+    ["EV SoC / verbunden",        fmt(inp.soc_ev_pct, 1) + " % (" + (inp.ev_connected ? "JA" : "NEIN") + ")"],
+    ["Pufferspeicher",            fmt(inp.t_buffer_c, 1) + " °C"],
+    ["§ 14a aktiv",               inp.dso_14a_active ? ("JA (" + fmtW(inp.dso_14a_limit_w) + ")") : "NEIN"],
+    ["Strompreis",                inp.tariff_ct_kwh != null ? fmt(inp.tariff_ct_kwh, 2) + " ct/kWh" : "–"],
   ];
   buildIOTable("io-inputs", inputFields);
 
   var outputFields = [
     ["Wallbox Sollwert",   fmtW(out.cmd_wallbox_w)],
     ["Batterie Sollwert",  (out.cmd_battery_w >= 0 ? "+" : "") + fmtW(out.cmd_battery_w)],
-    ["WP SG-Ready",        out.cmd_heatpump_sg_ready ? sgLabel(out.cmd_heatpump_sg_ready) : "–"],
+    ["WP SG-Ready",        (out.cmd_heatpump_sg_ready ? sgLabel(out.cmd_heatpump_sg_ready) : "–") + " (" + fmtW(out.cmd_heatpump_w_est) + ")"],
   ];
   buildIOTable("io-outputs", outputFields);
 
-  // Verification
-  var verif = drv.verification || {};
+  // Verification aus data.last_verification
+  var verif = data.last_verification;
   var verifBadge = document.getElementById("verif-status");
-  if (verif.status === "verified") {
-    verifBadge.className = "badge ok";
-    verifBadge.textContent = "Nachweis erbracht ✓";
-  } else if (verif.status === "failed") {
-    verifBadge.className = "badge crit";
-    verifBadge.textContent = "Nachweis gescheitert ⚠";
+  if (verif) {
+    if (verif.compliance_ok) {
+      verifBadge.className = "badge ok";
+      verifBadge.textContent = "Nachweis erbracht ✓ (" + verif.e2e_latency_ms + " ms)";
+    } else {
+      verifBadge.className = "badge crit";
+      verifBadge.textContent = "Nachweis verletzt ⚠";
+    }
+    document.getElementById("verif-power").textContent = fmtW(verif.controllable_load_after_w);
+    document.getElementById("verif-limit").textContent = inp.dso_14a_limit_w ? fmtW(inp.dso_14a_limit_w) : "–";
+    document.getElementById("verif-result").textContent = verif.compliance_ok
+      ? "✓ Innerhalb Limit (Netz nachher: " + fmtW(verif.p_grid_after_w) + ")"
+      : "⚠ Limit überschritten (Netz nachher: " + fmtW(verif.p_grid_after_w) + ")";
   } else {
     verifBadge.className = "badge warn";
     verifBadge.textContent = "Ausstehend";
+    document.getElementById("verif-power").textContent = "–";
+    document.getElementById("verif-limit").textContent = inp.dso_14a_limit_w ? fmtW(inp.dso_14a_limit_w) : "–";
+    document.getElementById("verif-result").textContent = "–";
   }
-  document.getElementById("verif-power").textContent = verif.p_steuve_grid_w ? fmtW(verif.p_steuve_grid_w) : "–";
-  document.getElementById("verif-limit").textContent = verif.limit_w ? fmtW(verif.limit_w) : "–";
-  document.getElementById("verif-result").textContent = verif.within_limit
-    ? "✓ Innerhalb Limit" : (verif.within_limit === false ? "⚠ Limit überschritten" : "–");
 }
 
 function prow(key, val) {
@@ -2814,8 +2928,12 @@ async function loadDevices() {
     var card = document.createElement("div");
     card.className = "device-card " + (d.is_controllable ? "controllable" : "monitored");
     var icon = CAT_ICON[d.category] || "📦";
+    var tierLabel = d.supply_tier === "must_run"
+      ? "Immer voll"
+      : (d.supply_tier === "optional" ? "Optional (Überschuss)" : "Priorisiert (Rang " + d.priority_rank + ")");
     var badges = '<span class="badge ' + (d.is_controllable ? "info" : "") + '">' +
       (d.is_controllable ? "Steuerbar" : "Nur-Überwachung") + "</span> " +
+      (d.is_controllable ? '<span class="badge ok">' + tierLabel + "</span> " : "") +
       '<span class="badge">' + d.category + "</span> " +
       (d.is_steuve_14a ? '<span class="badge crit expert-only">§ 14a SteuVE</span> ' : "") +
       (d.enabled ? "" : '<span class="badge">Deaktiviert</span>');
@@ -3210,8 +3328,12 @@ function wizOpenEdit(d) {
   document.getElementById("wf-max").value = d.max_power_w;
   document.getElementById("wf-nom").value = d.nominal_power_w;
   document.getElementById("wf-14a").checked = !!d.is_steuve_14a;
+  document.getElementById("wf-supply-tier").value = d.supply_tier || "prioritized";
   document.getElementById("wf-prio").value = d.priority_rank;
   document.getElementById("wf-washdata").value = d.washdata_prefix || "";
+  document.getElementById("wf-max-price").value = d.max_grid_price_ct_kwh != null ? d.max_grid_price_ct_kwh : "";
+  document.getElementById("wf-min-on").value = d.min_on_time_s || 0;
+  document.getElementById("wf-allow-bat-dis").checked = !!d.allow_battery_discharge;
   if (d.transport && d.transport !== "none") {
     document.getElementById("wf-transport").value = d.transport;
   }
@@ -3378,7 +3500,11 @@ async function wizSave() {
     control_mode:           wizEditDevice ? wizEditDevice.control_mode : (def.mode || "none"),
     enabled:                wizEditDevice ? wizEditDevice.enabled : true,
     is_steuve_14a:          document.getElementById("wf-14a").checked,
+    supply_tier:            document.getElementById("wf-supply-tier").value || "prioritized",
     priority_rank:          Number(document.getElementById("wf-prio").value) || def.prio || 50,
+    allow_battery_discharge: document.getElementById("wf-allow-bat-dis").checked,
+    max_grid_price_ct_kwh:  document.getElementById("wf-max-price").value !== "" ? Number(document.getElementById("wf-max-price").value) : null,
+    min_on_time_s:          Number(document.getElementById("wf-min-on").value) || 0,
     min_power_w:            Number(document.getElementById("wf-min").value) || 0,
     max_power_w:            Number(document.getElementById("wf-max").value) || 1000,
     nominal_power_w:        Number(document.getElementById("wf-nom").value) || 1000,

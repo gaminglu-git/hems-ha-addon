@@ -128,6 +128,9 @@ def create_app(
         patterns = await sqlite_store.list_patterns()
         washdata = discover_washdata_appliances(states)
         last = scheduler.last_decision
+        last_verification = (
+            await sqlite_store.get_verification(last.decision_id) if last is not None else None
+        )
         return {
             "version": ADDON_VERSION,
             "operating_mode": state.operating_mode.value,
@@ -138,6 +141,7 @@ def create_app(
             "ev_target_soc_pct": state.ev_target_soc_pct,
             "live_state": state.inputs.model_dump(mode="json") if state.inputs else None,
             "last_decision": last.model_dump(mode="json") if last is not None else None,
+            "last_verification": last_verification,
             "active_devices": sum(1 for device in devices if device.enabled),
             "washdata_devices": [status.model_dump(mode="json") for status in washdata],
             "learned_pattern_count": len(patterns),

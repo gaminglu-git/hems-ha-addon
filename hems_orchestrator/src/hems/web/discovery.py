@@ -33,6 +33,38 @@ _CATEGORY_KEYWORDS: tuple[tuple[DeviceCategory, tuple[str, ...]], ...] = (
             "stiebel",
         ),
     ),
+    (
+        DeviceCategory.GRID_METER,
+        (
+            "smart_meter",
+            "smartmeter",
+            "grid_power",
+            "netzbezug",
+            "netzeinspeisung",
+            "stromzaehler",
+            "stromzähler",
+            "tibber_pulse",
+            "shelly_em",
+            "shelly_3em",
+            "shellypro3em",
+            "power_meter",
+            "imsys",
+        ),
+    ),
+    (
+        DeviceCategory.PV_INVERTER,
+        (
+            "pv_power",
+            "solar_power",
+            "wechselrichter",
+            "inverter",
+            "photovoltaik",
+            "pv_erzeugung",
+            "fronius",
+            "sunny_boy",
+            "sun2000",
+        ),
+    ),
 )
 
 _POWER_DOMAINS = frozenset({"sensor"})
@@ -141,7 +173,10 @@ def suggest_ha_devices(
         cat = _match_category(st)
         if cat is None:
             continue
-        if not (_is_power_sensor(st) or st.domain in _SWITCH_DOMAINS):
+        if cat in {DeviceCategory.GRID_METER, DeviceCategory.PV_INVERTER}:
+            if not _is_power_sensor(st):
+                continue
+        elif not (_is_power_sensor(st) or st.domain in _SWITCH_DOMAINS):
             continue
 
         sid = _slugify(st.entity_id.split(".", 1)[-1])

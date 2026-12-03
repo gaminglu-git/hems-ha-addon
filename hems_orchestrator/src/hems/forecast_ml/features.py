@@ -24,8 +24,8 @@ from hems.forecast_ml.data_loader import SeriesPoint, WeatherForecastPoint
 # Klassen-spezifische Wetter-Gewichtung (nur Auswahl, Werte kommen aus HA).
 _WEATHER_RELEVANT: dict[ForecastDeviceClass, frozenset[str]] = {
     ForecastDeviceClass.PV_GENERATION: frozenset({"irradiance_w_m2", "cloud_coverage_pct"}),
-    ForecastDeviceClass.HEAT_PUMP: frozenset({"temperature_c"}),
-    ForecastDeviceClass.BASELOAD: frozenset({"temperature_c"}),
+    ForecastDeviceClass.HEAT_PUMP: frozenset({"temperature_c", "solar_elevation"}),
+    ForecastDeviceClass.BASELOAD: frozenset({"temperature_c", "solar_elevation"}),
     ForecastDeviceClass.EV_CHARGER: frozenset(),
     ForecastDeviceClass.BATTERY: frozenset(),
     ForecastDeviceClass.APPLIANCE_FLEXIBLE: frozenset({"temperature_c"}),

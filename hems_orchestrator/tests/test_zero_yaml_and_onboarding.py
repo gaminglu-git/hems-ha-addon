@@ -380,3 +380,44 @@ async def test_battery_and_heatpump_mode_overrides_and_api(
     dash = (await client.get("/api/dashboard")).json()
     assert dash["battery_mode"] == "charge"
     assert dash["heatpump_mode"] == "boost"
+
+
+def test_suggest_ha_devices_smartmeter_and_pv_inverter() -> None:
+    from hems.control.device_registry import DeviceCategory
+    from hems.io.ha_core_client import HaEntityState
+    from hems.web.discovery import suggest_ha_devices
+
+    states = [
+        HaEntityState(
+            entity_id="sensor.tibber_pulse_grid_power",
+            state="1250",
+            last_changed="2026-12-03T10:00:00Z",
+            friendly_name="Tibber Pulse Netzleistung",
+            device_class="power",
+            unit_of_measurement="W",
+            domain="sensor",
+        ),
+        HaEntityState(
+            entity_id="sensor.fronius_pv_power",
+            state="4300",
+            last_changed="2026-12-03T10:00:00Z",
+            friendly_name="Fronius PV Erzeugung",
+            device_class="power",
+            unit_of_measurement="W",
+            domain="sensor",
+        ),
+        HaEntityState(
+            entity_id="switch.smart_meter_reboot",
+            state="off",
+            last_changed="2026-12-03T10:00:00Z",
+            friendly_name="Smart Meter Reboot",
+            domain="switch",
+        ),
+    ]
+    suggestions = suggest_ha_devices(states, [])
+    by_id = {s.suggested_id: s for s in suggestions}
+    assert "tibber_pulse_grid_power" in by_id
+    assert by_id["tibber_pulse_grid_power"].category is DeviceCategory.GRID_METER
+    assert "fronius_pv_power" in by_id
+    assert by_id["fronius_pv_power"].category is DeviceCategory.PV_INVERTER
+    assert "smart_meter_reboot" not in by_id

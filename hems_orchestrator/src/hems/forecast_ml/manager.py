@@ -34,6 +34,7 @@ from hems.forecast_ml.modeling import ForecastResult, QuantileModeler
 from hems.forecast_ml.preprocessing import energy_to_power
 from hems.forecast_ml.publisher import ForecastPublisher
 from hems.io.ha_core_client import HaCoreClient
+from hems.io.weather_client import OpenMeteoWeatherClient
 
 logger = logging.getLogger(__name__)
 
@@ -69,12 +70,14 @@ class ForecastMLManager:
         mqtt_client: aiomqtt.Client | None = None,
         ws_client: HaWebSocketClient | None = None,
         ha_client: HaCoreClient | None = None,
+        weather_client: OpenMeteoWeatherClient | None = None,
     ) -> None:
         self._config = config
         self._fc: ForecastMlConfig | None = config.forecast_ml
         self._enabled: bool = self._fc is not None and self._fc.enabled
         self._mqtt = mqtt_client
         self._ha_client = ha_client
+        self._weather_client = weather_client
         self._tz = ZoneInfo(config.timezone)
         self._ws_client = ws_client or (
             HaWebSocketClient(config) if self._enabled else None
@@ -100,6 +103,15 @@ class ForecastMLManager:
 
     def get_results(self) -> list[ForecastResult]:
         return list(self._last_results)
+
+    def get_pv_forecast_vector(self, limit: int = 24) -> list[float] | None:
+        """Liefert den P50-PV-Vektor (W) für EMHASS ``pv_power_forecast``."""
+        if self._last_report is None:
+            return None
+        pts = self._last_report.total_generation_forecast.points[:limit]
+        if not pts:
+            return None
+        return [max(0.0, float(pt.p50)) for pt in pts]
 
     def _future_timestamps(self) -> list[datetime]:
         assert self._fc is not None
@@ -147,6 +159,13 @@ class ForecastMLManager:
         future = self._future_timestamps()
         weather = await self._load_weather(future[0], future[-1])
         now = datetime.now(UTC)
+        if train and self._weather_client is not None:
+            hist_start = now - timedelta(days=self._fc.history_days)
+            hist_weather = await self._weather_client.fetch_archive(hist_start, now)
+            if not weather:
+                weather = await self._weather_client.fetch_forecast()
+            if hist_weather:
+                weather = hist_weather + weather
         unit_by_entity: dict[str, str] = {}
         if self._ha_client is not None:
             try:
