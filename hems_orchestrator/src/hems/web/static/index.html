@@ -2536,7 +2536,8 @@ function buildIOTable(id, rows) {
 function renderChart(values, meta, title) {
   document.getElementById("chart-title").textContent = title;
   var width = 1000, height = 260, bottom = 28, top = 10;
-  var maxVal = Math.max(1, values.reduce(function (a, b) { return Math.max(a, b); }, 0));
+  var rawMax = values.reduce(function (a, b) { return Math.max(a, b); }, 0);
+  var maxVal = Math.max(1, rawMax);
   var barW = width / values.length;
   var nowSlot = Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 15);
   var bars = "";
@@ -2567,8 +2568,9 @@ function renderChart(values, meta, title) {
     '<svg viewBox="0 0 ' + width + ' ' + height + '" style="width:100%;height:auto" preserveAspectRatio="none">' +
     '<line x1="0" y1="' + (height - bottom) + '" x2="' + width + '" y2="' + (height - bottom) +
     '" stroke="var(--border)" stroke-width="1.5"/>' + lines + bars + '</svg>';
-  document.getElementById("chart-meta").textContent =
-    values.length + " Slots (15 min) · Spitze " + maxVal.toFixed(0) + " W · Jetzt = grün markiert";
+  document.getElementById("chart-meta").textContent = rawMax <= 0
+    ? "Keine Lastprognose für diese Auswahl (0 W – SmartMeter verbinden oder Muster-Analyse starten)"
+    : (values.length + " Slots (15 min) · Spitze " + maxVal.toFixed(0) + " W · Jetzt = grün markiert");
 }
 
 var selectedBuClass = "all";

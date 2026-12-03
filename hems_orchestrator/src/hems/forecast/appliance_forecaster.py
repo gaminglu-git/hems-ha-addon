@@ -167,6 +167,7 @@ class ApplianceForecaster:
         emhass_result: EmhassResult | None = None,
         history: dict[str, list[HaHistoryPoint]] | None = None,
         states: list[HaEntityState] | None = None,
+        house_base_w: float | None = None,
     ) -> SystemForecastReport:
         tz = ZoneInfo(self._config.timezone)
         history = history or {}
@@ -295,6 +296,32 @@ class ApplianceForecaster:
                 )
             )
 
+        # Ungemessene Hausgrundlast aus Live-Telemetrie (SmartMeter / Simulator),
+        # sofern nicht bereits ein expliziter baseload-Verbraucher existiert.
+        if (
+            house_base_w is not None
+            and house_base_w > 0.0
+            and not any(f.category == "baseload" for f in forecasts)
+        ):
+            base_slots = [
+                _slot(start_utc, index, house_base_w, 0.50, ForecastSource.STATIC_BASELINE)
+                for index in range(96)
+            ]
+            forecasts.append(
+                ConsumerForecast(
+                    consumer_id="house_baseload",
+                    name="Hausgrundlast",
+                    category="baseload",
+                    is_controllable=False,
+                    source_integration="telemetry",
+                    total_predicted_kwh_24h=sum(s.expected_power_w for s in base_slots)
+                    * 0.25
+                    / 1000.0,
+                    peak_power_w=house_base_w,
+                    slots=base_slots,
+                )
+            )
+
         aggregated = [0.0] * 96
         total = [0.0] * 96
         for forecast in forecasts:
@@ -335,12 +362,14 @@ class ForecastManager:
         ha_client: HaCoreClient,
         store: SqliteAuditStore,
         forecaster: ApplianceForecaster | None = None,
+        live_state: object | None = None,
     ) -> None:
         self._config = config
         self._registry = registry
         self._ha_client = ha_client
         self._store = store
         self._forecaster = forecaster or ApplianceForecaster(config)
+        self._live_state = live_state
         self._report: SystemForecastReport | None = None
         self._emhass_result: EmhassResult | None = None
         self._lock = asyncio.Lock()
@@ -373,6 +402,10 @@ class ForecastManager:
                 history = await self._ha_client.get_history(
                     entity_ids, now - timedelta(days=self._config.pattern_lookback_days)
                 )
+            live_inputs = getattr(self._live_state, "inputs", None)
+            house_base_w = (
+                float(live_inputs.p_house_base_w) if live_inputs is not None else None
+            )
             self._report = self._forecaster.build_forecast(
                 devices,
                 statuses,
@@ -381,6 +414,7 @@ class ForecastManager:
                 emhass_result=self._emhass_result,
                 history=history,
                 states=states,
+                house_base_w=house_base_w,
             )
             return self._report
 

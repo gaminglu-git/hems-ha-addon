@@ -54,7 +54,9 @@ async def async_main() -> None:
     imported = await registry.sync_washdata_devices(await ha_client.get_states())
     if imported:
         logger.info("Imported %d WashData device(s) into registry", len(imported))
-    forecast_manager = ForecastManager(config, registry, ha_client, sqlite_store)
+    forecast_manager = ForecastManager(
+        config, registry, ha_client, sqlite_store, live_state=state
+    )
     registry.set_change_callback(forecast_manager.refresh)
     await forecast_manager.refresh()
     market_client = MarketDataClient(config, ha_client=ha_client)

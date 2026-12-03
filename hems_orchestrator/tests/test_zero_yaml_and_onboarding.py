@@ -475,3 +475,16 @@ def test_wallbox_min_power_not_counted_as_24h_idle_baseload(tmp_path: Path) -> N
         emhass_result=None,
     )
     assert report.consumers[0].total_predicted_kwh_24h == 0.0
+
+    report_with_base = ApplianceForecaster(cfg).build_forecast(
+        devices=[wb],
+        washdata_statuses=[],
+        patterns=[],
+        start_utc=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+        emhass_result=None,
+        house_base_w=500.0,
+    )
+    by_id = {c.consumer_id: c for c in report_with_base.consumers}
+    assert "house_baseload" in by_id
+    assert by_id["house_baseload"].category == "baseload"
+    assert by_id["house_baseload"].total_predicted_kwh_24h == 12.0
