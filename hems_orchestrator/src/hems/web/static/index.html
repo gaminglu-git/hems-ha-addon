@@ -2141,15 +2141,18 @@ async function loadMlStatus() {
   var info = document.getElementById("ml-status-info");
   var rows = document.getElementById("ml-rows");
   var exportBtn = document.getElementById("ml-export-btn");
+  var retrainBtn = document.getElementById("ml-retrain-btn");
   try {
     var data = await (await fetch("api/ml/status")).json();
     if (!data.enabled) {
       info.textContent = "forecast_ml ist in der Add-on-Konfiguration deaktiviert.";
       rows.innerHTML = "<tr><td colspan='6' class='muted' style='padding:12px;text-align:center'>Nicht aktiv</td></tr>";
       exportBtn.disabled = true;
+      retrainBtn.disabled = true;
       return;
     }
     exportBtn.disabled = false;
+    retrainBtn.disabled = false;
     var entities = data.entities || [];
     info.textContent = entities.length
       ? entities.length + " ML-Entität(en) aktiv · Holdout-Metriken (MAE / RMSE in Watt)"

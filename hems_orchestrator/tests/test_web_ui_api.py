@@ -421,8 +421,27 @@ async def test_ml_status_and_export_endpoints(env: _Env) -> None:
     assert retrain_404.status_code == 404
 
     # App with active ForecastMLManager stub
+    from hems.forecast_ml.aggregator import aggregate
     from hems.forecast_ml.config import ForecastDeviceClass
     from hems.forecast_ml.modeling import ForecastResult, QuantilePoint
+
+    _sample_result = ForecastResult(
+        entity_id="sensor.pv",
+        device_class=ForecastDeviceClass.PV_GENERATION,
+        model_type="ml",
+        points=[
+            QuantilePoint(
+                timestamp_utc="2026-12-01T12:00:00Z",
+                p10=100.0,
+                p50=200.0,
+                p90=300.0,
+            )
+        ],
+        last_trained="2026-12-01T03:00:00Z",
+        mae=42.5,
+        rmse=65.0,
+        history_days=14.0,
+    )
 
     class _FakeMlManager:
         enabled = True
@@ -430,31 +449,13 @@ async def test_ml_status_and_export_endpoints(env: _Env) -> None:
 
         async def forecast_cycle(self, *, train: bool = False) -> Any:
             self.retrain_called = train
-            return None
+            return aggregate([_sample_result])
 
         def get_results(self) -> list[ForecastResult]:
-            return [
-                ForecastResult(
-                    entity_id="sensor.pv",
-                    device_class=ForecastDeviceClass.PV_GENERATION,
-                    model_type="ml",
-                    points=[
-                        QuantilePoint(
-                            timestamp_utc="2026-12-01T12:00:00Z",
-                            p10=100.0,
-                            p50=200.0,
-                            p90=300.0,
-                        )
-                    ],
-                    last_trained="2026-12-01T03:00:00Z",
-                    mae=42.5,
-                    rmse=65.0,
-                    history_days=14.0,
-                )
-            ]
+            return [_sample_result]
 
-        def get_report(self) -> None:
-            return None
+        def get_report(self) -> Any:
+            return aggregate([_sample_result])
 
     ml_app = create_app(
         env.config,
@@ -481,6 +482,7 @@ async def test_ml_status_and_export_endpoints(env: _Env) -> None:
         ret = await client.post("/api/ml/retrain")
         assert ret.status_code == 200
         assert ret.json()["trained_entities"] == 1
+        assert ret.json()["slot_count"] == 1
 
 
 async def test_ha_status_endpoint_and_401_fallback(

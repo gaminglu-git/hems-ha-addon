@@ -259,10 +259,15 @@ def create_app(
             )
         report = await forecast_ml.forecast_cycle(train=True)
         results = forecast_ml.get_results()
+        slot_count = (
+            len(report.total_consumption_forecast.points)
+            if report is not None
+            else (len(results[0].points) if results else 0)
+        )
         return {
             "status": "ok",
             "trained_entities": len(results),
-            "slot_count": len(report.slots) if report is not None else 0,
+            "slot_count": slot_count,
         }
 
     @app.get("/api/audit")
