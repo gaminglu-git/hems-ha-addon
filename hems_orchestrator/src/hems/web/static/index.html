@@ -1499,6 +1499,45 @@ body.view-expert .simple-only { display: none !important; }
       </div>
     </div>
 
+    <div class="panel">
+      <div class="panel-header"><h2>SmartMeter &amp; Zähler (Live-Telemetrie)</h2></div>
+      <datalist id="ha-power-entities"></datalist>
+      <div class="settings-grid">
+        <div class="setting-item">
+          <label for="set-telemetry-src">Telemetrie-Quelle</label>
+          <select id="set-telemetry-src">
+            <option value="hybrid">Hybrid (HA-Sensoren + MQTT)</option>
+            <option value="ha_sensors">Nur HA-Sensoren</option>
+            <option value="mqtt">Nur MQTT</option>
+          </select>
+        </div>
+        <div class="setting-item">
+          <label for="set-grid-power">Netz-Zähler (Bezug / Saldiert)</label>
+          <input id="set-grid-power" type="text" list="ha-power-entities" placeholder="z. B. sensor.tibber_pulse_power">
+        </div>
+        <div class="setting-item">
+          <label for="set-grid-export">Einspeise-Sensor (optional)</label>
+          <input id="set-grid-export" type="text" list="ha-power-entities" placeholder="nur bei getrenntem Zähler">
+        </div>
+        <div class="setting-item">
+          <label for="set-pv-power">PV-Erzeugung (Sensor)</label>
+          <input id="set-pv-power" type="text" list="ha-power-entities" placeholder="z. B. sensor.fronius_pv_power">
+        </div>
+        <div class="setting-item">
+          <label for="set-bat-power">Batterie-Leistung (Sensor)</label>
+          <input id="set-bat-power" type="text" list="ha-power-entities" placeholder="optional">
+        </div>
+        <div class="setting-item">
+          <label for="set-bat-soc">Batterie-SoC (%)</label>
+          <input id="set-bat-soc" type="text" list="ha-power-entities" placeholder="z. B. sensor.battery_soc">
+        </div>
+      </div>
+      <label class="row mt-8" style="gap:8px;font-size:12px;cursor:pointer">
+        <input type="checkbox" id="set-grid-invert">
+        <span>Netz-Vorzeichen invertieren (falls Einspeisung positiv gemeldet wird)</span>
+      </label>
+    </div>
+
     <div class="settings-footer">
       <span id="settings-save-status" class="muted" style="font-size:12px"></span>
       <button type="button" class="primary" id="btn-save-settings">Einstellungen speichern</button>
@@ -2918,15 +2957,60 @@ document.getElementById("ml-export-btn").addEventListener("click", function () {
    TAB 4: DEVICES
 ═══════════════════════════════════════════════════ */
 var CAT_ICON = { wallbox:"🔌", battery:"🔋", heatpump:"♨️",
-  deferrable_load:"⏱", appliance_cycle:"🧺", monitored_load:"👁" };
+  deferrable_load:"⏱", appliance_cycle:"🧺", monitored_load:"👁",
+  grid_meter:"📊", pv_inverter:"☀️" };
+
+async function moveDevicePriority(devices, index, delta) {
+  var prioList = devices.filter(function (item) {
+    return item.is_controllable && (item.supply_tier || "prioritized") === "prioritized";
+  });
+  var dev = devices[index];
+  var pos = prioList.findIndex(function (item) { return item.device_id === dev.device_id; });
+  var swapPos = pos + delta;
+  if (pos < 0 || swapPos < 0 || swapPos >= prioList.length) return;
+  var other = prioList[swapPos];
+  var rankA = dev.priority_rank || 50;
+  var rankB = other.priority_rank || 50;
+  if (rankA === rankB) {
+    rankA = Math.max(1, Math.min(100, rankA + (delta < 0 ? -5 : 5)));
+  } else {
+    var tmp = rankA;
+    rankA = rankB;
+    rankB = tmp;
+  }
+  await fetch("api/devices/" + encodeURIComponent(dev.device_id), {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(Object.assign({}, dev, { priority_rank: rankA }))
+  });
+  if (other.device_id !== dev.device_id) {
+    await fetch("api/devices/" + encodeURIComponent(other.device_id), {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({}, other, { priority_rank: rankB }))
+    });
+  }
+  loadDevices();
+}
 
 async function loadDevices() {
   var devices = await (await fetch("api/devices")).json();
+  var tierWeight = { must_run: 0, prioritized: 1, optional: 2 };
+  devices.sort(function (a, b) {
+    if (!!a.is_controllable !== !!b.is_controllable) return a.is_controllable ? -1 : 1;
+    var ta = tierWeight[a.supply_tier || "prioritized"] ?? 1;
+    var tb = tierWeight[b.supply_tier || "prioritized"] ?? 1;
+    if (ta !== tb) return ta - tb;
+    if ((a.priority_rank || 50) !== (b.priority_rank || 50)) return (a.priority_rank || 50) - (b.priority_rank || 50);
+    return (a.name || "").localeCompare(b.name || "");
+  });
   var list    = document.getElementById("device-list");
   list.innerHTML = "";
   document.getElementById("devices-count").textContent = devices.length + " Gerät" + (devices.length !== 1 ? "e" : "");
 
-  devices.forEach(function (d) {
+  var prioDevices = devices.filter(function (item) {
+    return item.is_controllable && (item.supply_tier || "prioritized") === "prioritized";
+  });
+
+  devices.forEach(function (d, idx) {
     var card = document.createElement("div");
     card.className = "device-card " + (d.is_controllable ? "controllable" : "monitored");
     var icon = CAT_ICON[d.category] || "📦";
@@ -2953,6 +3037,25 @@ async function loadDevices() {
       "</div>" +
       '<div class="dc-actions"></div>';
     var actions = card.querySelector(".dc-actions");
+    if (d.is_controllable && (d.supply_tier || "prioritized") === "prioritized") {
+      var prioPos = prioDevices.findIndex(function (item) { return item.device_id === d.device_id; });
+      var upBtn = document.createElement("button");
+      upBtn.type = "button";
+      upBtn.className = "sm";
+      upBtn.textContent = "↑";
+      upBtn.title = "Priorität erhöhen";
+      upBtn.disabled = prioPos <= 0;
+      upBtn.addEventListener("click", function () { moveDevicePriority(devices, idx, -1); });
+      var downBtn = document.createElement("button");
+      downBtn.type = "button";
+      downBtn.className = "sm";
+      downBtn.textContent = "↓";
+      downBtn.title = "Priorität verringern";
+      downBtn.disabled = prioPos < 0 || prioPos >= prioDevices.length - 1;
+      downBtn.addEventListener("click", function () { moveDevicePriority(devices, idx, 1); });
+      actions.appendChild(upBtn);
+      actions.appendChild(downBtn);
+    }
     var editBtn = document.createElement("button");
     editBtn.type = "button";
     editBtn.className = "sm";
@@ -3642,7 +3745,28 @@ async function loadSettings() {
   document.getElementById("set-mpc-int").value = s.mpc_interval_s;
   document.getElementById("set-14a-min").value = s.dso_14a_min_power_w;
   document.getElementById("set-eeg-pct").value = s.eeg_feedin_limit_pct;
+  document.getElementById("set-telemetry-src").value = s.telemetry_source || "hybrid";
+  document.getElementById("set-grid-power").value = s.grid_power_entity_id || "";
+  document.getElementById("set-grid-export").value = s.grid_export_power_entity_id || "";
+  document.getElementById("set-pv-power").value = s.pv_power_entity_id || "";
+  document.getElementById("set-bat-power").value = s.battery_power_entity_id || "";
+  document.getElementById("set-bat-soc").value = s.battery_soc_entity_id || "";
+  document.getElementById("set-grid-invert").checked = !!s.grid_power_invert;
   toggleTariffEntityVisibility();
+  try {
+    var entResp = await fetch("api/ha/entities?domain=sensor");
+    if (entResp.ok) {
+      var ents = await entResp.json();
+      var dl = document.getElementById("ha-power-entities");
+      dl.innerHTML = "";
+      ents.forEach(function (e) {
+        var opt = document.createElement("option");
+        opt.value = e.entity_id;
+        opt.label = (e.friendly_name || e.entity_id) + (e.unit_of_measurement ? " (" + e.unit_of_measurement + ")" : "");
+        dl.appendChild(opt);
+      });
+    }
+  } catch (e) { /* offline fallback */ }
 }
 
 function toggleTariffEntityVisibility() {
@@ -3673,6 +3797,13 @@ document.getElementById("btn-save-settings").addEventListener("click", async fun
     mpc_interval_s: Number(document.getElementById("set-mpc-int").value),
     dso_14a_min_power_w: Number(document.getElementById("set-14a-min").value),
     eeg_feedin_limit_pct: Number(document.getElementById("set-eeg-pct").value),
+    telemetry_source: document.getElementById("set-telemetry-src").value,
+    grid_power_entity_id: document.getElementById("set-grid-power").value.trim() || null,
+    grid_export_power_entity_id: document.getElementById("set-grid-export").value.trim() || null,
+    pv_power_entity_id: document.getElementById("set-pv-power").value.trim() || null,
+    battery_power_entity_id: document.getElementById("set-bat-power").value.trim() || null,
+    battery_soc_entity_id: document.getElementById("set-bat-soc").value.trim() || null,
+    grid_power_invert: document.getElementById("set-grid-invert").checked,
   };
 
   var resp = await fetch("api/settings", {

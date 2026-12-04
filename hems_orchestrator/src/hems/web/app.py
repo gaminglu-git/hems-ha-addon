@@ -50,7 +50,7 @@ _ALLOWED_INGRESS_HOSTS = frozenset({"172.30.32.2", "127.0.0.1", "::1", "testclie
 
 # Wird im Dashboard angezeigt, damit sofort erkennbar ist, welche Add-on-Version
 # wirklich läuft (diagnostisch bei Update-/Cache-Problemen).
-ADDON_VERSION = "0.2.24"
+ADDON_VERSION = "0.2.25"
 
 
 class ModeRequest(BaseModel):
@@ -208,6 +208,18 @@ def create_app(
             scheduler.set_dry_run(config.dry_run)
         if "ev_target_soc_pct" in payload:
             scheduler.set_ev_target_soc(config.ev_target_soc_pct)
+        telemetry_keys = {
+            "telemetry_source",
+            "grid_power_entity_id",
+            "grid_export_power_entity_id",
+            "grid_power_invert",
+            "pv_power_entity_id",
+            "battery_power_entity_id",
+            "battery_power_invert",
+            "battery_soc_entity_id",
+        }
+        if telemetry_keys & payload.keys():
+            asyncio.create_task(forecast_manager.refresh())
         dumped = config.model_dump(mode="json")
         return {k: dumped[k] for k in sorted(USER_EDITABLE_CONFIG_FIELDS)}
 

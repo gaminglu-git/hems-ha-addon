@@ -106,3 +106,48 @@ def test_hysteresis_prevents_short_cycling() -> None:
     assert tracker.apply(dev, 0.0, now_monotonic_s=30.0) == pytest.approx(500.0)
     # At t=125s -> allowed to turn off
     assert tracker.apply(dev, 0.0, now_monotonic_s=125.0) == pytest.approx(0.0)
+
+
+def test_compute_baseline_setpoints_respects_user_priority_order() -> None:
+    from hems.config import AppConfig
+    from hems.control.modes import compute_baseline_setpoints
+
+    cfg = AppConfig()
+    wb = ControllableDevice(
+        device_id="default_wallbox",
+        name="Wallbox",
+        category=DeviceCategory.WALLBOX,
+        transport=ControlTransport.MQTT,
+        mqtt_command_topic="hems/cmd/wallbox_w",
+        supply_tier=SupplyTier.PRIORITIZED,
+        priority_rank=10,
+        min_power_w=1380.0,
+        max_power_w=11000.0,
+        nominal_power_w=11000.0,
+    )
+    bat = ControllableDevice(
+        device_id="default_battery",
+        name="Speicher",
+        category=DeviceCategory.BATTERY,
+        transport=ControlTransport.MQTT,
+        mqtt_command_topic="hems/cmd/battery_w",
+        supply_tier=SupplyTier.PRIORITIZED,
+        priority_rank=20,
+        min_power_w=0.0,
+        max_power_w=5000.0,
+        nominal_power_w=5000.0,
+    )
+    # 4000 W PV - 500 W house = 3500 W surplus -> Wallbox (rank 10) takes 3500 W, Battery 0 W
+    sp_wb_first = compute_baseline_setpoints(
+        _inputs(pv_w=4000.0, house_w=500.0), cfg, devices=[wb, bat]
+    )
+    assert sp_wb_first.wallbox_w == pytest.approx(3500.0)
+    assert sp_wb_first.battery_w == pytest.approx(0.0)
+
+    # Swap ranks: Battery (rank 5) before Wallbox (rank 20) -> Battery takes 3500 W, Wallbox 0 W
+    bat_first = bat.model_copy(update={"priority_rank": 5})
+    sp_bat_first = compute_baseline_setpoints(
+        _inputs(pv_w=4000.0, house_w=500.0), cfg, devices=[wb, bat_first]
+    )
+    assert sp_bat_first.battery_w == pytest.approx(3500.0)
+    assert sp_bat_first.wallbox_w == pytest.approx(0.0)

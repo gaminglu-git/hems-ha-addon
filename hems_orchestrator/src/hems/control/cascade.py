@@ -8,6 +8,8 @@ Schritt 0 (P3/P4) -> Schritt 1 (P2) -> Schritt 1.5 (SG-Ready-Vorab-Quantisierung
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from hems.config import AppConfig, OperatingMode
 from hems.control.modes import compute_baseline_setpoints, map_heatpump_power_to_sg_ready
 from hems.io.emhass_client import EmhassResult
@@ -19,6 +21,9 @@ from hems.models import (
     SystemInputs,
     TriggerReason,
 )
+
+if TYPE_CHECKING:
+    from hems.control.device_registry import ControllableDevice
 
 
 def reclamp_battery_after_eeg(
@@ -49,6 +54,7 @@ def evaluate_cascade(
     config: AppConfig,
     emhass_result: EmhassResult | None,
     setpoint_age_s: float | None,
+    devices: list[ControllableDevice] | None = None,
 ) -> tuple[ControlOutputs, DecisionDerivation, TriggerReason]:
     """Wertung der Prioritätskaskade; liefert finale Sollwerte + Ableitungskette."""
     rules: list[str] = []
@@ -56,7 +62,7 @@ def evaluate_cascade(
 
     # --- Schritt 0: Initiale Sollwert-Bestimmung (Prio 3 vs. Prio 4) ---------------
     if config.operating_mode is OperatingMode.A_BASELINE:
-        setpoints = compute_baseline_setpoints(inputs, config)
+        setpoints = compute_baseline_setpoints(inputs, config, devices=devices)
         winning_priority = 3
         emhass_status = "disabled"
         trigger = TriggerReason.PERIODIC_1HZ
@@ -75,7 +81,7 @@ def evaluate_cascade(
             emhass_status = "ok"
             trigger = TriggerReason.PERIODIC_1HZ
         else:
-            baseline = compute_baseline_setpoints(inputs, config)
+            baseline = compute_baseline_setpoints(inputs, config, devices=devices)
             setpoints = ProposedSetpoints(
                 wallbox_w=min(baseline.wallbox_w, config.dso_14a_min_power_w),
                 battery_w=baseline.battery_w,

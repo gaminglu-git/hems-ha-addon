@@ -591,3 +591,48 @@ async def test_dispatch_outputs_covers_default_devices_and_registry_loads(
     assert published["hems/shadow/cmd/default_battery"] == "0.0"
     assert published["hems/shadow/cmd/default_heatpump"] == "0.0"
     assert published["hems/shadow/cmd/boiler"] == "500.0"
+
+
+async def test_registry_cleans_legacy_internal_hems_entries(config: AppConfig) -> None:
+    import json
+
+    reg_path = config.data_dir / "config" / "devices.json"
+    reg_path.parent.mkdir(parents=True, exist_ok=True)
+    reg_path.write_text(
+        json.dumps(
+            [
+                {
+                    "device_id": "default_wallbox",
+                    "name": "Wallbox",
+                    "category": "wallbox",
+                    "transport": "mqtt",
+                    "mqtt_command_topic": "hems/cmd/wallbox_w",
+                    "max_power_w": 11000.0,
+                    "nominal_power_w": 11000.0,
+                },
+                {
+                    "device_id": "hems_anlagensimulator_sim_wallbox_leistung",
+                    "name": "HEMS Anlagensimulator Sim Wallbox Leistung",
+                    "category": "wallbox",
+                    "transport": "mqtt",
+                    "mqtt_command_topic": "hems/cmd/sim_wb",
+                    "max_power_w": 11000.0,
+                    "nominal_power_w": 11000.0,
+                },
+                {
+                    "device_id": "hems_bottom_up_forecast_mae_wallbox",
+                    "name": "HEMS Bottom-Up Forecast MAE sensor.wallbox",
+                    "category": "wallbox",
+                    "transport": "mqtt",
+                    "mqtt_command_topic": "hems/cmd/mae_wb",
+                    "max_power_w": 11000.0,
+                    "nominal_power_w": 11000.0,
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    registry = DeviceRegistry(config)
+    await registry.initialize()
+    ids = {d.device_id for d in await registry.list_devices()}
+    assert ids == {"default_wallbox"}

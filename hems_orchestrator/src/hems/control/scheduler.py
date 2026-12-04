@@ -106,6 +106,7 @@ class ControlScheduler:
         self._forecast_ml = forecast_ml
         self._clock: Clock = clock if clock is not None else RealClock()
         self._publisher = ActuatorPublisher(config.mqtt_topic_prefix)
+        self._device_registry = device_registry
         self._dispatcher: DeviceCommandDispatcher | None = (
             DeviceCommandDispatcher(config, device_registry, ha_client=ha_client)
             if device_registry is not None
@@ -312,8 +313,17 @@ class ControlScheduler:
                 update={"t_buffer_c": effective_config.heatpump_temp_max_c}
             )
 
+        reg_devices = (
+            await self._device_registry.list_devices()
+            if self._device_registry is not None
+            else None
+        )
         outputs, derivation, trigger = evaluate_cascade(
-            effective_inputs, effective_config, effective_emhass, setpoint_age_s
+            effective_inputs,
+            effective_config,
+            effective_emhass,
+            setpoint_age_s,
+            devices=reg_devices,
         )
         self.last_outputs = outputs
 

@@ -264,8 +264,27 @@ class DeviceRegistry:
         seeded = devices is None
         if seeded:
             devices = _default_devices(self._config)
+        cleaned = False
+        if not seeded:
+            legacy_ids = [
+                did
+                for did, dev in devices.items()
+                if any(
+                    marker in did.lower() or marker in dev.name.lower()
+                    for marker in (
+                        "hems_bottom_up_forecast",
+                        "hems_anlagensimulator",
+                        "bottom-up forecast",
+                        "_mae_",
+                    )
+                )
+            ]
+            for did in legacy_ids:
+                logger.info("Removing legacy internal HEMS entity %s from device registry", did)
+                devices.pop(did, None)
+            cleaned = bool(legacy_ids)
         self._devices = devices
-        if seeded:
+        if seeded or cleaned:
             await self._persist_locked()
         self._loaded = True
 
